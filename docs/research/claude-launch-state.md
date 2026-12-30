@@ -78,14 +78,15 @@ runtime не может построить.
      - `libUIKitCompat.dylib`: категория `UITraitCollection (OmniKitCompat)` для `traitCollectionWithTraits:` и `traitCollectionByModifyingTraits:`.
      - `excdbg`: arm64 Mach exception-port отладчик (`tools/research/ordinal-patch-probe/excdbg.c`, коммит `08abd52`) с резолвом образов из dyld shared cache (`TASK_DYLD_INFO`), дампом регистров/памяти и frame-pointer backtrace.
      - `launchpatch.c`: добавлен динамический сброс `SG_READ_ONLY` у `__DATA_CONST` через `OMNIKIT_CLEAR_DATA_CONST_RO=1` (коммит `997f19b`) и исправлен формат `printf` (`e2938c7`).
-     - **Текущий краш (снят `excdbg_v2`):**
-       - `EXC type=10 code_cnt=2 code0=0xa100002 code1=0x80a98b670`
-       - `pc = x3 = 0x80a98b670` (неисполняемый адрес в куче, заголовок Swift HeapObject/метаданных)
-       - `lr = 0x19f8eec30` → `libswift_Concurrency.dylib + 0x2dc30`
-       - `x16 = 0x19f8e28d4` → `libswift_Concurrency.dylib + 0x218d4`
-       - Стек: `libswift_Concurrency.dylib + 0x2e9d8` → `libdispatch.dylib + 0x10b28` → `+0x1082c` → `CoreFoundation` → `GraphicsServices` → `UIKitCore` → `SwiftUI` → `Claude + 0x222fcc` → `Claude + 0x4028`.
-       - Проверено локально: все 5 `Tu`-дескрипторов и реализации `next(isolation:)` / `TaskGroup.next(isolation:)` / трамплин `AsyncIteratorProtocol.next(isolation:)` (`0x4840`) в `libConc.dylib` валидны; `asUnownedSerialExecutor` (`0x44f0`) в `liblibDispatchc.dylib` корректно делает tail-call на stub `0x46c0`.
-       - Значит, причина неисполняемого `x3` — в конкретном `Task`/`Job`, попадающем в main-actor executor `libswift_Concurrency.dylib + 0x2dc30` (либо в другом слое среди 39 замен в `/var/jb/tmp/pairs.txt`).
+     - **Текущий краш (обновлено, снят `excdbg_v2` по Wi-Fi `root@192.168.0.190`):**
+       - `EXC type=10 code_cnt=2 code0=0xa100002 code1=0x...`
+       - **Причина локализована и доказана экспериментально:** трамплин `libConc.dylib + 0x4840` (`_$sScI4next9isolation7ElementQzSgScA_pSgYi_tYa7FailureQzYKFTj`) переходит в `libswift_Concurrency.dylib + 0x218d4` (`x16`), где выполняются:
+         `ldr x8, [x2, #0x10]; ldp w9, w0, [x8]; sxtw x9, w9; add x1, x9, x8; ... br x3`.
+       - Перестановка `x1`/`x2` (`mov x1, x4; mov x2, x3`) напрямую поменяла `x1` и `x2` в дампе; у переданной witness table `[x2 + 0x10]` лежит `Struct` metadata (`flags=0x200`), а не `Tu`, поэтому `pc = [x2+0x10] + 0x200` (адрес в куче).
+       - Проверка немедленного async-возврата из `libConc.dylib + 0x4840`:
+         - с `ldr x22, [x22, #0]` (`task-791`) → `freed pointer was not the last allocation` в `Claude + 0x18ab850`;
+         - без `ldr x22, [x22, #0]` (`task-782`, `x22 = child_ctx`) → `swift_task_dealloc` проходит чисто, выполнение продвигается до `libswift_Concurrency.dylib + 0x2dcbc` → `libobjc.A.dylib + 0x50fc` (`x19 = 0`, `x0 = 0`, т.к. `Optional<Element>.none` не записан в `x0`).
+       - Также по `mem[x0]` подтверждено, что Claude доходит до инициализации телеметрии (`"iPad6,4","memory_size":2066612224,...`, `KSMachineContext.c`).
 
 ## Что дальше (по порядку)
 
