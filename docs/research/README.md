@@ -25,6 +25,7 @@ Navigation index for the research notes in this folder.
 
 ## Claude
 
+- [Claude launch state (current)](claude-launch-state.md)
 - [Claude launch baseline 2026-12-05](claude-launch-baseline-2026-12-05.md)
 - [Claude linkage study 2026-12-12](claude-linkage-study-2026-12-12.md)
 

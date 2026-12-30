@@ -11,8 +11,8 @@
 #   Array AnyObject (12)      Swift 5.8 bodies   (array-specialization-58)
 #   Never witness tables (2)  Swift 5.8 bodies   (never-codable-probe)
 #   __StaticArrayStorageCN    Swift 5.8 class    (StaticArrayStorage.swift)
-#   metadata 5 entry points   C forwards         (core-runtime.c)
-#   runtime functions (2)     C forwards         (core-runtime.c)
+#   metadata 5 entry points   C forwards         (Tweaks/Compatibility/SwiftCore/Metadata/SwiftMetadata.c)
+#   runtime functions (2)     C forwards         (runtime-functions-probe/runtime.c)
 #
 # Everything else (RangeSet, UTF8Span, `_swift_coroFrameAlloc`,
 # `_swift_runtimeSupportsNoncopyableTypes`) keeps its zero stub: Claude does
@@ -30,11 +30,14 @@ frontend="$toolchain/bin/swift-frontend"
 clang="$toolchain/bin/clang"
 ld64_lld="$HOME/.swiftpm/swift-sdks/darwin.artifactbundle/toolset/bin/orig/ld64.lld"
 ldid="$HOME/.cache/omnikit-swift/linux/iphone/bin/ldid"
+[[ -x "$ldid" ]] || ldid="$toolchain/bin/ldid"
 interface="$sdk/usr/lib/swift/Swift.swiftmodule/arm64-apple-ios.swiftinterface"
 layout="$here/../../../../Tweaks/Compatibility/SwiftCore/swift58_layout.py"
 static_arrays="$here/../../../../Tweaks/Compatibility/SwiftCore/StaticArrayStorage.swift"
 array_spec="$here/../../array-specialization-58/specializations.swift"
 never_codable="$here/../../never-codable-probe/figure.swift"
+swift_metadata_c="$here/../../../../Tweaks/Compatibility/SwiftCore/Metadata/SwiftMetadata.c"
+runtime_functions_c="$here/../../runtime-functions-probe/runtime.c"
 install_name="/var/jb/tmp/np/libCore.dylib"
 
 for tool in "$frontend" "$clang" "$ld64_lld" "$ldid"; do
@@ -121,7 +124,7 @@ done
 
 # The zero stubs that remain: every name in libCore-stubs.txt that does not
 # now have a real body. `_omnikit_core_stub_zero` is the shared zero slot.
-grep -v -F -f "$work/real.txt" "$here/libCore-stubs.txt" > "$work/stubs.txt"
+grep -v -F -x -f "$work/real.txt" "$here/libCore-stubs.txt" > "$work/stubs.txt"
 {
     printf '/* auto-generated: libswiftCore carrier stubs without a real body */\n'
     printf 'const unsigned long omnikit_core_stub_zero = 0;\n'
@@ -135,7 +138,9 @@ grep -v -F -f "$work/real.txt" "$here/libCore-stubs.txt" > "$work/stubs.txt"
 "$clang" -target arm64-apple-ios16.0 -isysroot "$sdk" -O2 -c \
     "$work/libCore.c" -o "$work/libCore.o"
 "$clang" -target arm64-apple-ios16.0 -isysroot "$sdk" -O2 -fPIC \
-    -Wall -Wextra -Werror -c "$here/core-runtime.c" -o "$work/core-runtime.o"
+    -Wall -Wextra -Werror -c "$swift_metadata_c" -o "$work/SwiftMetadata.o"
+"$clang" -target arm64-apple-ios16.0 -isysroot "$sdk" -O2 -fPIC \
+    -Wall -Wextra -Werror -c "$runtime_functions_c" -o "$work/runtime.o"
 
 # The carrier's export set: the real bodies plus the remaining zero aliases
 # plus the shared zero slot.
@@ -144,7 +149,7 @@ grep -v -F -f "$work/real.txt" "$here/libCore-stubs.txt" > "$work/stubs.txt"
 # Link the carrier: the real bodies, the remaining zero aliases, and the shared
 # zero slot, re-exporting the 16.5 libswiftCore stub.
 "$ld64_lld" -arch arm64 -platform_version ios 16.0 16.5 -syslibroot "$sdk" \
-    "$work/libCore.o" "$work/core-runtime.o" "$work/StringValidate.o" \
+    "$work/libCore.o" "$work/SwiftMetadata.o" "$work/runtime.o" "$work/StringValidate.o" \
     "$work/specializations.o" "$work/figure.o" "$work/storage.o" -dylib \
     -install_name "$install_name" \
     -reexport_library "$sdk/usr/lib/swift/libswiftCore.tbd" \

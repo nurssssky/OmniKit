@@ -16,6 +16,7 @@ Claude actually calls at runtime.
 | --- | --- | --- |
 | `_$s7SwiftUI9LazyStateVMa` | Swift 5.8 `SwiftUI.LazyState<Value>` metadata accessor | `LazyState.swift` |
 | `_$s7SwiftUI8BindableVMa` | Swift 5.8 `SwiftUI.Bindable<Value>` metadata accessor | `Bindable.swift` |
+| SwiftUI protocol descriptors (`Mp`, `TL`, `PTl`, `Tb`, `Tn`, `Tq`) | Draft Swift 5.8 declarations for 9 protocols | `Protocols.swift` |
 
 Both definitions are a `public struct` with a single `wrappedValue` stored
 property in `-module-name SwiftUI`; the Swift 5.8 compiler emits the same
@@ -32,6 +33,7 @@ adequate for any `LazyState`/`Bindable` value; the real SwiftUI body of
 | --- | --- |
 | `LazyState.swift` | Swift 5.8 module-`SwiftUI` definition of `struct LazyState<Value>` |
 | `Bindable.swift` | Swift 5.8 module-`SwiftUI` definition of `struct Bindable<Value>` |
+| `Protocols.swift` | Draft Swift 5.8 declarations of 9 Swift 6 SwiftUI protocols |
 | `swiftui-stubs.txt` | the 627 original carrier exports (exports trie order) plus `_omnikit_swiftui_stub_zero` |
 | `build-carrier.sh` | build the SwiftUI carrier with the real bodies; `--push` copies to the iPad |
 | `libSwiftUIc.dylib` | build output (git-ignored) |
@@ -92,8 +94,18 @@ no longer in the carrier: see
 
 - arm64, iOS 16 only, this Claude build (1.261204.19) and the iOS 16.7.16
   dyld cache only.
-- Only the two metadata accessors are real; the other 625 carrier exports
-  stay zero data and still raise SIGILL if called.
+- Only the two metadata accessors and the 9 draft protocol declarations are
+  compiled; the remaining carrier exports stay zero data and still raise
+  SIGILL if called.
+- `Protocols.swift` currently declares empty protocols (without `Hashable` /
+  `Animatable` / `EnvironmentKey` / `View` constraints, requirement
+  descriptors, or `ShapeView`), which triggers the out-of-bounds requirement
+  descriptor `fatalError` recorded in commit `6dee37f`. Fill it in from the
+  iOS 18.5 `SwiftUI.swiftinterface` (`sdk_interfaces` workflow job).
+- `build-carrier.sh` matches `7SwiftUI` (not `^_\$s7SwiftUI`) when collecting
+  protocol descriptors so associated-type descriptors (`PTl`, whose mangling
+  starts with the associated type name) and `Tb`/`Tn`/`Tq` symbols are kept,
+  and filters `swiftui-stubs.txt` with `grep -F -x`.
 - The `LazyState`/`Bindable` structs are layout-compatible stubs (one stored
   property), not the real SwiftUI property wrappers.  Claude only requests
   type metadata at this point; the wrapped-value accessors are still the

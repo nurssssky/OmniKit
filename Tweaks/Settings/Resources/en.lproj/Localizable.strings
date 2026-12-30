@@ -14,7 +14,7 @@
 "VERSION" = "OmniKit version";
 "STORE_ENABLE" = "Report iOS 18.3 to App Store";
 "STORE_GROUP" = "App Store";
-"STORE_FOOTER" = "Rewrites the iOS version in User-Agent and explicit OS-version fields on requests to Apple servers. Package installation restarts appstored; close and reopen an already running App Store.";
+"STORE_FOOTER" = "Rewrites the iOS version in the User-Agent header on selected App Store buy and software-update requests to Apple. Package installation restarts appstored; close and reopen an already running App Store.";
 "INSTALLER_GROUP" = "App installation";
 "INSTALLER_ENABLE" = "Allow installs with a newer minimum iOS";
 "INSTALLER_FOOTER" = "Skips only a local MIInstallerErrorDomain code 9 minimum-OS rejection for any app. Signature and FairPlay checks remain. An app may still fail to launch if it needs missing APIs or frameworks.";

@@ -2,172 +2,179 @@
 //
 // Literal AnyObject-specialized bodies of the libswiftCore Array entry points
 // listed under family `SwiftCore.Array` in docs/research/claude-requirements.json.
-// Each body is the Swift 5.8 standard library implementation copied from the SDK
-// `arm64-apple-ios.swiftinterface`, with the stdlib internals it calls named
-// directly. Swift 5.8 emits these specializations through `@_specialize`, which
-// gives them the `..._Ts5` suffix; here the same mangling is written by hand with
-// `@_silgen_name`, so the linker exports the symbols libswiftCore itself no longer
-// contains.
+// Written as `extension` methods so `self` uses the Swift `swiftself` register
+// (`x20`) matching the real ABI of the `..._Ts5` specializations.
 //
 // Upstream copyright: Apple Inc. and the Swift project authors, Apache 2.0 with
 // Runtime Library Exception. See ../../../Tweaks/Compatibility/SwiftCore/README.md.
 
 // MARK: - Array (specialized for Element == AnyObject)
 
-@_silgen_name("$sSa034_makeUniqueAndReserveCapacityIfNotB0yyFyXl_Ts5")
-internal func _makeUniqueAndReserveCapacityIfNotUniqueAnyObject(_ a: inout [AnyObject]) {
-    if _slowPath(!a._buffer.beginCOWMutation()) {
-        a._buffer = a._buffer._consumeAndCreateNew(bufferIsUnique: false,
-                                                   minimumCapacity: a.count &+ 1,
-                                                   growForAppend: true)
+extension Array where Element == AnyObject {
+    @_silgen_name("$sSa034_makeUniqueAndReserveCapacityIfNotB0yyFyXl_Ts5")
+    internal mutating func _ok_makeUniqueAndReserveCapacityIfNotUniqueAnyObject() {
+        if _slowPath(!self._buffer.beginCOWMutation()) {
+            self._buffer = self._buffer._consumeAndCreateNew(
+                bufferIsUnique: false,
+                minimumCapacity: self.count &+ 1,
+                growForAppend: true)
+        }
     }
-}
 
-@_silgen_name("$sSa16_createNewBuffer14bufferIsUnique15minimumCapacity13growForAppendySb_SiSbtFyXl_Ts5")
-internal func _createNewBufferAnyObject(_ a: inout [AnyObject],
-                                        bufferIsUnique: Bool,
-                                        minimumCapacity: Int,
-                                        growForAppend: Bool) {
-    _internalInvariant(!bufferIsUnique || a._buffer.isUniquelyReferenced())
-    a._buffer = a._buffer._consumeAndCreateNew(bufferIsUnique: bufferIsUnique,
-                                               minimumCapacity: minimumCapacity,
-                                               growForAppend: growForAppend)
-}
+    @_silgen_name("$sSa16_createNewBuffer14bufferIsUnique15minimumCapacity13growForAppendySb_SiSbtFyXl_Ts5")
+    internal mutating func _ok_createNewBufferAnyObject(
+        bufferIsUnique: Bool,
+        minimumCapacity: Int,
+        growForAppend: Bool
+    ) {
+        _internalInvariant(!bufferIsUnique || self._buffer.isUniquelyReferenced())
+        self._buffer = self._buffer._consumeAndCreateNew(
+            bufferIsUnique: bufferIsUnique,
+            minimumCapacity: minimumCapacity,
+            growForAppend: growForAppend)
+    }
 
-@_silgen_name("$sSa37_appendElementAssumeUniqueAndCapacity_03newB0ySi_xntFyXl_Ts5")
-internal func _appendElementAssumeUniqueAndCapacityAnyObject(_ a: inout [AnyObject],
-                                                              _ oldCount: Int,
-                                                              newElement: __owned AnyObject) {
-    _internalInvariant(a._buffer.isMutableAndUniquelyReferenced())
-    _internalInvariant(a._buffer.mutableCapacity >= a._buffer.mutableCount &+ 1)
+    @_silgen_name("$sSa37_appendElementAssumeUniqueAndCapacity_03newB0ySi_xntFyXl_Ts5")
+    internal mutating func _ok_appendElementAssumeUniqueAndCapacityAnyObject(
+        _ oldCount: Int,
+        newElement: __owned AnyObject
+    ) {
+        _internalInvariant(self._buffer.isMutableAndUniquelyReferenced())
+        _internalInvariant(self._buffer.mutableCapacity >= self._buffer.mutableCount &+ 1)
 
-    a._buffer.mutableCount = oldCount &+ 1
-    (a._buffer.mutableFirstElementAddress + oldCount).initialize(to: newElement)
+        self._buffer.mutableCount = oldCount &+ 1
+        (self._buffer.mutableFirstElementAddress + oldCount).initialize(to: newElement)
+    }
 }
 
 // MARK: - _ArrayBuffer (specialized for Element == AnyObject)
 
-@_silgen_name("$ss12_ArrayBufferV13_copyContents12initializings16IndexingIteratorVyAByxGG_SitSryxG_tFyXl_Ts5")
-internal func _copyContentsAnyObject(_ b: _ArrayBuffer<AnyObject>,
-                                     initializing buffer: UnsafeMutableBufferPointer<AnyObject>) -> (IndexingIterator<_ArrayBuffer<AnyObject>>, UnsafeMutableBufferPointer<AnyObject>.Index) {
-    if _fastPath(b._isNative) {
-        let (_, c) = b._native._copyContents(initializing: buffer)
-        return (IndexingIterator(_elements: b, _position: c), c)
+extension _ArrayBuffer where Element == AnyObject {
+    @_silgen_name("$ss12_ArrayBufferV13_copyContents12initializings16IndexingIteratorVyAByxGG_SitSryxG_tFyXl_Ts5")
+    internal func _ok_copyContentsAnyObject(
+        initializing buffer: UnsafeMutableBufferPointer<AnyObject>
+    ) -> (IndexingIterator<_ArrayBuffer<AnyObject>>, UnsafeMutableBufferPointer<AnyObject>.Index) {
+        if _fastPath(self._isNative) {
+            let (_, c) = self._native._copyContents(initializing: buffer)
+            return (IndexingIterator(_elements: self, _position: c), c)
+        }
+        guard buffer.count > 0 else { return (self.makeIterator(), 0) }
+        let ptr = UnsafeMutableRawPointer(buffer.baseAddress)?
+            .assumingMemoryBound(to: AnyObject.self)
+        let (_, c) = self._nonNative._copyContents(
+            initializing: UnsafeMutableBufferPointer(start: ptr, count: buffer.count))
+        return (IndexingIterator(_elements: self, _position: c), c)
     }
-    guard buffer.count > 0 else { return (b.makeIterator(), 0) }
-    let ptr = UnsafeMutableRawPointer(buffer.baseAddress)?
-        .assumingMemoryBound(to: AnyObject.self)
-    let (_, c) = b._nonNative._copyContents(
-        initializing: UnsafeMutableBufferPointer(start: ptr, count: buffer.count))
-    return (IndexingIterator(_elements: b, _position: c), c)
-}
 
-@_silgen_name("$ss12_ArrayBufferV19_getElementSlowPathyyXlSiFyXl_Ts5")
-internal func _getElementSlowPathAnyObject(_ b: _ArrayBuffer<AnyObject>, _ i: Int) -> AnyObject {
-    return b._getElementSlowPath(i)
-}
+    @_silgen_name("$ss12_ArrayBufferV19_getElementSlowPathyyXlSiFyXl_Ts5")
+    internal func _ok_getElementSlowPathAnyObject(_ i: Int) -> AnyObject {
+        return self._getElementSlowPath(i)
+    }
 
-@_silgen_name("$ss12_ArrayBufferV20_consumeAndCreateNew14bufferIsUnique15minimumCapacity13growForAppendAByxGSb_SiSbtFyXl_Ts5")
-internal func _consumeAndCreateNewAnyObjectArrayBuffer(_ b: __owned _ArrayBuffer<AnyObject>,
-                                                       bufferIsUnique: Bool,
-                                                       minimumCapacity: Int,
-                                                       growForAppend: Bool) -> _ArrayBuffer<AnyObject> {
-    return b._consumeAndCreateNew(bufferIsUnique: bufferIsUnique,
-                                  minimumCapacity: minimumCapacity,
-                                  growForAppend: growForAppend)
+    @_silgen_name("$ss12_ArrayBufferV20_consumeAndCreateNew14bufferIsUnique15minimumCapacity13growForAppendAByxGSb_SiSbtFyXl_Ts5")
+    internal __consuming func _ok_consumeAndCreateNewAnyObject(
+        bufferIsUnique: Bool,
+        minimumCapacity: Int,
+        growForAppend: Bool
+    ) -> _ArrayBuffer<AnyObject> {
+        return self._consumeAndCreateNew(
+            bufferIsUnique: bufferIsUnique,
+            minimumCapacity: minimumCapacity,
+            growForAppend: growForAppend)
+    }
 }
 
 // MARK: - ContiguousArray (specialized for Element == AnyObject)
 
-@_silgen_name("$ss15ContiguousArrayV034_makeUniqueAndReserveCapacityIfNotD0yyFyXl_Ts5")
-internal func _makeUniqueAndReserveCapacityIfNotUniqueAnyObject(_ a: inout ContiguousArray<AnyObject>) {
-    if _slowPath(!a._buffer.beginCOWMutation()) {
-        _createNewBufferAnyObjectContiguous(&a,
-                                            bufferIsUnique: false,
-                                            minimumCapacity: a.count &+ 1,
-                                            growForAppend: true)
+extension ContiguousArray where Element == AnyObject {
+    @_silgen_name("$ss15ContiguousArrayV034_makeUniqueAndReserveCapacityIfNotD0yyFyXl_Ts5")
+    internal mutating func _ok_makeUniqueAndReserveCapacityIfNotUniqueAnyObject() {
+        if _slowPath(!self._buffer.beginCOWMutation()) {
+            self._ok_createNewBufferAnyObjectContiguous(
+                bufferIsUnique: false,
+                minimumCapacity: self.count &+ 1,
+                growForAppend: true)
+        }
     }
-}
 
-@_silgen_name("$ss15ContiguousArrayV12_endMutationyyFyXl_Ts5")
-internal func _endMutationAnyObject(_ a: inout ContiguousArray<AnyObject>) {
-    a._buffer.endCOWMutation()
-}
-
-@_silgen_name("$ss15ContiguousArrayV15reserveCapacityyySiFyXl_Ts5")
-internal func reserveCapacityAnyObject(_ a: inout ContiguousArray<AnyObject>, _ minimumCapacity: Int) {
-    _reserveCapacityImplAnyObject(&a, minimumCapacity: minimumCapacity, growForAppend: false)
-    _endMutationAnyObject(&a)
-}
-
-@_silgen_name("$ss15ContiguousArrayV36_reserveCapacityAssumingUniqueBuffer8oldCountySi_tFyXl_Ts5")
-internal func _reserveCapacityAssumingUniqueBufferAnyObject(_ a: inout ContiguousArray<AnyObject>,
-                                                              oldCount: Int) {
-    // Due to make_mutable hoisting the situation can arise where we hoist
-    // _makeMutableAndUnique out of loop and use it to replace
-    // _makeUniqueAndReserveCapacityIfNotUnique that precedes this call. If the
-    // array was empty _makeMutableAndUnique does not replace the empty array
-    // buffer by a unique buffer (it just replaces it by the empty array
-    // singleton).
-    // This specific case is okay because we will make the buffer unique in this
-    // function because we request a capacity > 0 and therefore _copyToNewBuffer
-    // will be called creating a new buffer.
-    let capacity = a._buffer.mutableCapacity
-    _internalInvariant(capacity == 0 || a._buffer.isMutableAndUniquelyReferenced())
-
-    if _slowPath(oldCount &+ 1 > capacity) {
-        _createNewBufferAnyObjectContiguous(&a,
-                                            bufferIsUnique: capacity > 0,
-                                            minimumCapacity: oldCount &+ 1,
-                                            growForAppend: true)
+    @_silgen_name("$ss15ContiguousArrayV12_endMutationyyFyXl_Ts5")
+    internal mutating func _ok_endMutationAnyObject() {
+        self._buffer.endCOWMutation()
     }
-}
 
-@_silgen_name("$ss15ContiguousArrayV37_appendElementAssumeUniqueAndCapacity_03newD0ySi_xntFyXl_Ts5")
-internal func _appendElementAssumeUniqueAndCapacityAnyObject(_ a: inout ContiguousArray<AnyObject>,
-                                                              _ oldCount: Int,
-                                                              newElement: __owned AnyObject) {
-    _internalInvariant(a._buffer.isMutableAndUniquelyReferenced())
-    _internalInvariant(a._buffer.mutableCapacity >= a._buffer.mutableCount &+ 1)
-
-    a._buffer.mutableCount = oldCount &+ 1
-    (a._buffer.mutableFirstElementAddress + oldCount).initialize(to: newElement)
-}
-
-@inline(never)
-internal func _createNewBufferAnyObjectContiguous(_ a: inout ContiguousArray<AnyObject>,
-                                                  bufferIsUnique: Bool,
-                                                  minimumCapacity: Int,
-                                                  growForAppend: Bool) {
-    _internalInvariant(!bufferIsUnique || a._buffer.isUniquelyReferenced())
-    a._buffer = a._buffer._consumeAndCreateNew(bufferIsUnique: bufferIsUnique,
-                                               minimumCapacity: minimumCapacity,
-                                               growForAppend: growForAppend)
-}
-
-internal func _reserveCapacityImplAnyObject(_ a: inout ContiguousArray<AnyObject>,
-                                            minimumCapacity: Int,
-                                            growForAppend: Bool) {
-    let isUnique = a._buffer.beginCOWMutation()
-    if _slowPath(!isUnique || a._buffer.mutableCapacity < minimumCapacity) {
-        _createNewBufferAnyObjectContiguous(&a,
-                                            bufferIsUnique: isUnique,
-                                            minimumCapacity: Swift.max(minimumCapacity, a._buffer.count),
-                                            growForAppend: growForAppend)
+    @_silgen_name("$ss15ContiguousArrayV15reserveCapacityyySiFyXl_Ts5")
+    internal mutating func _ok_reserveCapacityAnyObject(_ minimumCapacity: Int) {
+        self._ok_reserveCapacityImplAnyObject(minimumCapacity: minimumCapacity, growForAppend: false)
+        self._ok_endMutationAnyObject()
     }
-    _internalInvariant(a._buffer.mutableCapacity >= minimumCapacity)
-    _internalInvariant(a._buffer.mutableCapacity == 0 ||
-                       a._buffer.isUniquelyReferenced())
+
+    @_silgen_name("$ss15ContiguousArrayV36_reserveCapacityAssumingUniqueBuffer8oldCountySi_tFyXl_Ts5")
+    internal mutating func _ok_reserveCapacityAssumingUniqueBufferAnyObject(oldCount: Int) {
+        let capacity = self._buffer.mutableCapacity
+        _internalInvariant(capacity == 0 || self._buffer.isMutableAndUniquelyReferenced())
+
+        if _slowPath(oldCount &+ 1 > capacity) {
+            self._ok_createNewBufferAnyObjectContiguous(
+                bufferIsUnique: capacity > 0,
+                minimumCapacity: oldCount &+ 1,
+                growForAppend: true)
+        }
+    }
+
+    @_silgen_name("$ss15ContiguousArrayV37_appendElementAssumeUniqueAndCapacity_03newD0ySi_xntFyXl_Ts5")
+    internal mutating func _ok_appendElementAssumeUniqueAndCapacityAnyObject(
+        _ oldCount: Int,
+        newElement: __owned AnyObject
+    ) {
+        _internalInvariant(self._buffer.isMutableAndUniquelyReferenced())
+        _internalInvariant(self._buffer.mutableCapacity >= self._buffer.mutableCount &+ 1)
+
+        self._buffer.mutableCount = oldCount &+ 1
+        (self._buffer.mutableFirstElementAddress + oldCount).initialize(to: newElement)
+    }
+
+    @inline(never)
+    internal mutating func _ok_createNewBufferAnyObjectContiguous(
+        bufferIsUnique: Bool,
+        minimumCapacity: Int,
+        growForAppend: Bool
+    ) {
+        _internalInvariant(!bufferIsUnique || self._buffer.isUniquelyReferenced())
+        self._buffer = self._buffer._consumeAndCreateNew(
+            bufferIsUnique: bufferIsUnique,
+            minimumCapacity: minimumCapacity,
+            growForAppend: growForAppend)
+    }
+
+    internal mutating func _ok_reserveCapacityImplAnyObject(
+        minimumCapacity: Int,
+        growForAppend: Bool
+    ) {
+        let isUnique = self._buffer.beginCOWMutation()
+        if _slowPath(!isUnique || self._buffer.mutableCapacity < minimumCapacity) {
+            self._ok_createNewBufferAnyObjectContiguous(
+                bufferIsUnique: isUnique,
+                minimumCapacity: Swift.max(minimumCapacity, self._buffer.count),
+                growForAppend: growForAppend)
+        }
+        _internalInvariant(self._buffer.mutableCapacity >= minimumCapacity)
+        _internalInvariant(self._buffer.mutableCapacity == 0 ||
+                           self._buffer.isUniquelyReferenced())
+    }
 }
 
 // MARK: - _ContiguousArrayBuffer (specialized for Element == AnyObject)
 
-@_silgen_name("$ss22_ContiguousArrayBufferV20_consumeAndCreateNew14bufferIsUnique15minimumCapacity13growForAppendAByxGSb_SiSbtFyXl_Ts5")
-internal func _consumeAndCreateNewAnyObjectContiguousArrayBuffer(_ b: __owned _ContiguousArrayBuffer<AnyObject>,
-                                                                 bufferIsUnique: Bool,
-                                                                 minimumCapacity: Int,
-                                                                 growForAppend: Bool) -> _ContiguousArrayBuffer<AnyObject> {
-    return b._consumeAndCreateNew(bufferIsUnique: bufferIsUnique,
-                                  minimumCapacity: minimumCapacity,
-                                  growForAppend: growForAppend)
+extension _ContiguousArrayBuffer where Element == AnyObject {
+    @_silgen_name("$ss22_ContiguousArrayBufferV20_consumeAndCreateNew14bufferIsUnique15minimumCapacity13growForAppendAByxGSb_SiSbtFyXl_Ts5")
+    internal __consuming func _ok_consumeAndCreateNewAnyObject(
+        bufferIsUnique: Bool,
+        minimumCapacity: Int,
+        growForAppend: Bool
+    ) -> _ContiguousArrayBuffer<AnyObject> {
+        return self._consumeAndCreateNew(
+            bufferIsUnique: bufferIsUnique,
+            minimumCapacity: minimumCapacity,
+            growForAppend: growForAppend)
+    }
 }

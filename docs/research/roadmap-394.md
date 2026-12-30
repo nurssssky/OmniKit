@@ -186,3 +186,37 @@ device configuration change is performed as part of roadmap throughput.
 - The Claude launchpatch chain rerun against the installed libraries again
   stops at the same SIGBUS in `libobjc map_images_nolock`
   (`Claude-2026-12-20-101457`); there is no launcher shim in the tweak yet.
+
+## 2026-12-20 to 2026-12-21: past `libobjc`, real carrier bodies, SwiftUI protocols
+
+- [x] `SG_READ_ONLY` bisect and base patch (`142bbcd`): clearing `__DATA_CONST`
+  `SG_READ_ONLY` in memory (`OMNIKIT_BASEPATCHES="0xaa4=00000000"`) lets Claude
+  pass `map_images_nolock`, `load_images`, `+initialize`, SnowBoard bundle
+  loading, and reach GCD threads (`docs/research/device/claude-sigbus-bisect-2026-12-20.md`,
+  `docs/research/device/claude-sigbus-fix-2026-12-20.md`).
+- [x] `auto-carriers.py` reads TAPI `reexports:` (`973fde1`): removes the
+  zero-stub SIGILL on `libSystem.B` (`bzero` etc.) and `libc++.1`
+  (`docs/research/device/claude-sigill-bzero-2026-12-20.md`).
+- [x] `libCore.dylib` real bodies + Observation carrier (`c7c337b`): replaces
+  zero stubs for 23 called `libswiftCore` symbols (14 stay zero stubs) and
+  re-exports the packaged `libswiftObservation.dylib`
+  (`docs/research/device/claude-string-validate-carrier-2026-12-20.md`,
+  `docs/research/device/claude-lazy-state-carrier-2026-12-20.md`).
+- [x] `libSwiftUIc.dylib` real `LazyState` and `Bindable` metadata (`9fd9cbf`):
+  moves crash out of the carrier into `libswiftCore` / real `SwiftUI`
+  (`swift_getAssociatedTypeWitnessSlowImpl -> swift::fatalError` from
+  `SwiftUI+0x24700` on main thread; `Claude+0x4bf28 -> swift_conformsToProtocol
+  -> swift_slowAlloc.cold.1` SIGTRAP on GCD worker,
+  `docs/research/device/claude-swiftui-extras-2026-12-20.md`,
+  `docs/research/device/claude-slowalloc-trap-2026-12-21.md`).
+- [x] Draft Swift 5.8 declarations for 9 SwiftUI protocols added in
+  `tools/research/ordinal-patch-probe/swiftui-extras/Protocols.swift`
+  (`6dee37f`); commit records next failure as diagnostic `fatalError`
+  out-of-bounds requirement descriptor (device `.ips` note not yet filed).
+- [x] Manual `sdk_interfaces` workflow job added to
+  `.github/workflows/symbols.yml` (`f305450`, `f70716c`) to upload iOS 18.5
+  `SwiftUI`, `Swift`, `Foundation`, and `UIKit` `.swiftinterface` files.
+- Open: fix `Protocols.swift` requirements/inheritances (and `ShapeView`)
+  against the iOS 18.5 `.swiftinterface`, analyze `Claude+0x4bf28` and
+  `SwiftUI+0x24700`, and remove duplicate ObjC classes between carriers and
+  inserted packaged adapters.

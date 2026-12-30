@@ -7,8 +7,9 @@
 # only a loader-level placeholder (a call into it raises SIGILL), so every
 # symbol Claude is seen to execute gets a real body:
 #
-#   LazyState metadata accessor  Swift 5.8 struct  (LazyState.swift)
-#   Bindable metadata accessor   Swift 5.8 struct  (Bindable.swift)
+#   LazyState metadata accessor  Swift 5.8 struct     (LazyState.swift)
+#   Bindable metadata accessor   Swift 5.8 struct     (Bindable.swift)
+#   Protocol descriptors         Swift 5.8 protocols  (Protocols.swift)
 #
 # Everything else keeps its zero stub from the original carrier.
 #
@@ -24,6 +25,7 @@ frontend="$toolchain/bin/swift-frontend"
 clang="$toolchain/bin/clang"
 ld64_lld="$HOME/.swiftpm/swift-sdks/darwin.artifactbundle/toolset/bin/orig/ld64.lld"
 ldid="$HOME/.cache/omnikit-swift/linux/iphone/bin/ldid"
+[[ -x "$ldid" ]] || ldid="$toolchain/bin/ldid"
 localize="$here/../core-extras/localize.py"
 install_name="/var/jb/tmp/np/libSwiftUIc.dylib"
 
@@ -58,22 +60,51 @@ for src in LazyState Bindable; do
     # length prefix of the Swift mangling.
     real_exports+=("_$(printf '\044')s7SwiftUI$(printf '%s' "${#src}")${src}VMa")
 done
-# Protocol declarations: descriptors with the Swift 6 mangled names.
-compile -parse-as-library -enable-library-evolution -swift-version 5 -O \
-    -module-name SwiftUI -primary-file "$here/Protocols.swift" -c -o "$work/Protocols.o"
-objects+=("$work/Protocols.o")
-while IFS= read -r sym; do
-    [[ -n "$sym" ]] && real_exports+=("$sym")
-done < <(llvm-nm --defined-only "$work/Protocols.o" | awk '{print $3}' | grep '^_\$s7SwiftUI' | grep -E 'Mp$|TL$|PTl$')
+# Protocol declarations: compile against the iOS 16.5 SwiftUI.swiftmodule and
+# a UIKit.swiftmodule augmented with `public protocol UIMutableTraits {}` so
+# base/associated conformances bind to the real iOS 16 descriptors.
+cat > "$work/Observation.swiftinterface" <<'EOF'
+// swift-interface-format-version: 1.0
+// swift-module-flags: -module-name Observation -enable-library-evolution -swift-version 5
+public protocol Observable {}
+EOF
+mkdir -p "$work/Observation.swiftmodule"
+compile -compile-module-from-interface "$work/Observation.swiftinterface" \
+    -module-name Observation -o "$work/Observation.swiftmodule/arm64-apple-ios.swiftmodule"
+uikit_if="$sdk/usr/lib/swift/UIKit.swiftmodule/arm64-apple-ios.swiftinterface"
+swiftui_if="$sdk/System/Library/Frameworks/SwiftUI.framework/Modules/SwiftUI.swiftmodule/arm64-apple-ios.swiftinterface"
+{ cat "$uikit_if"; printf '\npublic protocol UIMutableTraits {}\n'; } > "$work/UIKit.swiftinterface"
+mkdir -p "$work/UIKit.swiftmodule"
+compile -compile-module-from-interface "$work/UIKit.swiftinterface" \
+    -module-name UIKit -o "$work/UIKit.swiftmodule/arm64-apple-ios.swiftmodule"
+compile -I "$work" -compile-module-from-interface "$swiftui_if" \
+    -module-name SwiftUI -o "$work/SwiftUI.swiftmodule"
+compile -I "$work" -parse-as-library -enable-library-evolution -swift-version 5 -O \
+    -module-name SwiftUI -primary-file "$here/Protocols.swift" "$here/LazyState.swift" "$here/Types.swift" "$here/Modifiers.swift" "$work/SwiftUI.swiftmodule" \
+    -c -o "$work/Protocols.o"
+compile -I "$work" -parse-as-library -enable-library-evolution -swift-version 5 -O \
+    -module-name SwiftUI -primary-file "$here/Types.swift" "$here/LazyState.swift" "$here/Protocols.swift" "$here/Modifiers.swift" "$work/SwiftUI.swiftmodule" \
+    -c -o "$work/Types.o"
+compile -I "$work" -parse-as-library -enable-library-evolution -swift-version 5 -O \
+    -module-name SwiftUI -primary-file "$here/Modifiers.swift" "$here/LazyState.swift" "$here/Protocols.swift" "$here/Types.swift" "$work/SwiftUI.swiftmodule" \
+    -c -o "$work/Modifiers.o"
+objects+=("$work/Protocols.o" "$work/Types.o" "$work/Modifiers.o")
+for obj in LazyState Bindable Protocols Types Modifiers; do
+    while IFS= read -r sym; do
+        [[ -n "$sym" ]] && real_exports+=("$sym")
+    done < <(llvm-nm --defined-only "$work/$obj.o" | awk '{print $3}' | grep '^_\$s' | grep '7SwiftUI' | grep -E '(Mp|TL|PTl|Tb|Tn|Tq|VMa|VMn|OMn|QOMQ)$')
+done
+# Deduplicate real_exports while preserving order
+mapfile -t real_exports < <(printf '%s\n' "${real_exports[@]}" | awk '!seen[$0]++')
 printf '%s\n' "${real_exports[@]}" > "$work/real.txt"
 
 # Clear N_PEXT on the listed exports and make every other definition local.
-for obj in LazyState Bindable Protocols; do
+for obj in LazyState Bindable Protocols Types Modifiers; do
     python3 "$localize" "$work/$obj.o" "$work/real.txt"
 done
 
 # The zero stubs that remain: every original carrier name without a real body.
-grep -v -F -f "$work/real.txt" "$here/swiftui-stubs.txt" > "$work/stubs.txt"
+grep -v -F -x -f "$work/real.txt" "$here/swiftui-stubs.txt" > "$work/stubs.txt"
 {
     printf '/* auto-generated: SwiftUI carrier stubs without a real body */\n'
     while IFS= read -r sym; do
@@ -93,6 +124,17 @@ grep -v -F -f "$work/real.txt" "$here/swiftui-stubs.txt" > "$work/stubs.txt"
 { cat "$work/real.txt"; grep -v '^_omnikit_swiftui_stub_zero$' "$work/stubs.txt"; } \
     > "$work/exports.txt"
 
+cat > "$work/libswiftObservation.tbd" <<'EOF'
+--- !tapi-tbd
+tbd-version:     4
+targets:         [ arm64-ios ]
+install-name:    '/var/jb/tmp/np/liblibObservationc.dylib'
+exports:
+  - targets:         [ arm64-ios ]
+    symbols:         [ _$s11Observation10ObservableMp ]
+...
+EOF
+
 "$ld64_lld" -arch arm64 -platform_version ios 16.0 16.5 -syslibroot "$sdk" \
     "$work/swiftui.o" "${objects[@]}" -dylib \
     -install_name "$install_name" \
@@ -100,7 +142,7 @@ grep -v -F -f "$work/real.txt" "$here/swiftui-stubs.txt" > "$work/stubs.txt"
     -reexport_library "$sdk/usr/lib/swift/libswiftCore.tbd" \
     -reexport_library "$sdk/usr/lib/swift/libswift_Concurrency.tbd" \
     -exported_symbols_list "$work/exports.txt" -dead_strip \
-    -L"$sdk/usr/lib" -lSystem -lobjc \
+    -L"$sdk/usr/lib" -L"$sdk/usr/lib/swift" "$work/libswiftObservation.tbd" -framework UIKit -framework CoreGraphics -lswiftUIKit -lSystem -lobjc \
     -o "$work/libSwiftUIc.dylib"
 "$ldid" -S "$work/libSwiftUIc.dylib"
 install -Dm755 "$work/libSwiftUIc.dylib" "$here/libSwiftUIc.dylib"
@@ -109,7 +151,7 @@ install -Dm755 "$work/libSwiftUIc.dylib" "$here/libSwiftUIc.dylib"
 actual=$(llvm-nm -gU "$here/libSwiftUIc.dylib" | awk '{print $3}' | sort)
 expected=$(sort "$work/exports.txt")
 if [ "$actual" != "$expected" ]; then
-    echo "FAIL: export set differs from swiftui-stubs.txt" >&2
+    echo "FAIL: export set differs from expected exports" >&2
     diff <(printf '%s\n' "$expected") <(printf '%s\n' "$actual") >&2 || true
     exit 1
 fi

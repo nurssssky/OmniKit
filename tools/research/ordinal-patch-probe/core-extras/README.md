@@ -28,8 +28,8 @@ This directory builds the carrier two ways:
 | 12 `..._Ts5` Array AnyObject | Swift 5.8 specializations | `tools/research/array-specialization-58/specializations.swift` |
 | `_$ss5NeverOSEsWP`, `_$ss5NeverOSesWP` | `Never: Codable` witnesses | `tools/research/never-codable-probe/figure.swift` |
 | `_$ss20__StaticArrayStorageCN` | Swift 5.8 storage class | `Tweaks/Compatibility/SwiftCore/StaticArrayStorage.swift` |
-| 5 metadata entry points | C forwards | `core-runtime.c` (same bodies as `Tweaks/Compatibility/SwiftCore/Metadata/SwiftMetadata.c`) |
-| `swift_willThrowTypedImpl`, `swift_getExtendedFunctionTypeMetadata` | C forwards | `core-runtime.c` (same bodies as `tools/research/runtime-functions-probe/runtime.c`) |
+| 5 metadata entry points | C forwards | `Tweaks/Compatibility/SwiftCore/Metadata/SwiftMetadata.c` |
+| `swift_willThrowTypedImpl`, `swift_getExtendedFunctionTypeMetadata` | C forwards | `tools/research/runtime-functions-probe/runtime.c` |
 
 ```sh
 ./build-combined.sh [--push]
@@ -70,8 +70,7 @@ Device result and the next crash (SwiftUI `LazyState` metadata) are in
 | --- | --- |
 | `StringValidate.swift` | Swift 5.8 body of `String._validate<A>(_:as:)` |
 | `libCore-stubs.txt` | the 41 carrier exports (40 zero-slot aliases + `_omnikit_core_stub_zero`) from the pre-existing carrier |
-| `build-combined.sh` | combined real-body carrier build; `--push` copies it to the iPad |
-| `core-runtime.c` | the C forwards for the 5 metadata entry points and the 2 runtime functions |
+| `build-combined.sh` | combined real-body carrier build (compiles `SwiftMetadata.c` and `runtime.c` directly); `--push` copies it to the iPad |
 | `localize.py` | clear `N_PEXT` on the listed exports, localize the extra global definitions |
 | `build-observation-carrier.sh` | rebuild the Observation path-rewrite carrier to re-export the packaged Observation backport |
 | `build.sh` | the earlier `_validate`-only carrier build; `--push` copies it to the iPad |

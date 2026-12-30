@@ -113,7 +113,8 @@ _tbd_cache = {}
 
 def tbd_exports(path):
     if path not in _tbd_cache:
-        txt = open(path).read()
+        with open(path, encoding="utf-8") as f:
+            txt = f.read()
         ex = set()
         for doc in yaml.safe_load_all(re.sub(r"^---\s+!tapi-tbd", "---", txt, flags=re.M)):
             if not isinstance(doc, dict):
