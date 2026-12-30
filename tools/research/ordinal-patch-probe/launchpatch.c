@@ -11,6 +11,7 @@
 #include <mach-o/loader.h>
 #include <signal.h>
 #include <spawn.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -163,6 +164,35 @@ static int patch_ordinal(task_t task, uint64_t base, const char *symbol, unsigne
     return (fprintf(stderr, "ordinal fail line %d\n", __LINE__), -1);
 }
 
+static int clear_data_const_readonly(task_t task, uint64_t base) {
+    struct mach_header_64 header;
+    if (task_read(task, base, &header, sizeof(header)) != KERN_SUCCESS) return -1;
+    uint64_t commands = base + sizeof(header);
+    for (uint32_t i = 0; i < header.ncmds; i++) {
+        struct load_command command;
+        if (task_read(task, commands, &command, sizeof(command)) != KERN_SUCCESS) return -1;
+        if (command.cmd == LC_SEGMENT_64) {
+            struct segment_command_64 seg;
+            if (task_read(task, commands, &seg, sizeof(seg)) != KERN_SUCCESS) return -1;
+            if (strncmp(seg.segname, "__DATA_CONST", 16) == 0) {
+                uint64_t flags_addr = commands + offsetof(struct segment_command_64, flags);
+                uint32_t new_flags = seg.flags & ~(uint32_t)SG_READ_ONLY;
+                uint64_t page = flags_addr & ~(uint64_t)0x3fff;
+                kern_return_t kr = vm_protect(task, (vm_address_t)page, 0x4000, FALSE,
+                                              VM_PROT_READ | VM_PROT_WRITE | VM_PROT_COPY);
+                if (kr != KERN_SUCCESS) return -1;
+                if (task_write(task, flags_addr, &new_flags, sizeof(new_flags)) != KERN_SUCCESS) return -1;
+                printf("launchpatch: cleared SG_READ_ONLY on __DATA_CONST (0x%x -> 0x%x) at base+0x%llx\n",
+                       seg.flags, new_flags, (unsigned long long)(flags_addr - base));
+                return 0;
+            }
+        }
+        commands += command.cmdsize;
+    }
+    fprintf(stderr, "launchpatch: __DATA_CONST segment not found\n");
+    return -1;
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) {
         fprintf(stderr, "usage: launchpatch <path> [NAME=VALUE ...]\n");
@@ -308,6 +338,10 @@ int main(int argc, char **argv) {
             }
             free(copy);
         }
+    }
+    const char *clear_dc = getenv("OMNIKIT_CLEAR_DATA_CONST_RO");
+    if (ok && clear_dc && strcmp(clear_dc, "1") == 0) {
+        if (clear_data_const_readonly(task, base) != 0) ok = 0;
     }
     if (!ok) { kill(pid, SIGKILL); close(pipefd[0]); return 1; }
     kr = task_resume(task);
