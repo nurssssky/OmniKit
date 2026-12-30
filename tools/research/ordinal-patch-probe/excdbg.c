@@ -138,6 +138,22 @@ static void *exc_thread(void *arg) {
             resolve_addr(g_task, x2_10, "[x2+0x10]");
             dump_mem(g_task, x2_10, "[x2+0x10]");
         }
+        // Print Swift nominal type name if x4 or x1 looks like Struct metadata (flags == 0x200)
+        for (int ri = 0; ri < 2; ri++) {
+            uint64_t m = (ri == 0) ? ts.__x[4] : ts.__x[1];
+            uint64_t flags = 0, desc = 0;
+            if (m > 0x10000 && tr(g_task, m, &flags, 8) == KERN_SUCCESS && flags == 0x200 &&
+                tr(g_task, m + 8, &desc, 8) == KERN_SUCCESS && desc > 0x10000) {
+                int32_t rel_name = 0;
+                if (tr(g_task, desc + 8, &rel_name, 4) == KERN_SUCCESS) {
+                    uint64_t na = (uint64_t)((int64_t)(desc + 8) + rel_name);
+                    char tname[128] = {0};
+                    tr(g_task, na, tname, sizeof(tname) - 1);
+                    printf("  x%d type_name (desc=0x%llx): %s\n", (ri == 0 ? 4 : 1),
+                           (unsigned long long)desc, tname);
+                }
+            }
+        }
         printf("MEM:\n");
         dump_mem(g_task, ts.__x[2], "x2");
         dump_mem(g_task, pc, "pc");
