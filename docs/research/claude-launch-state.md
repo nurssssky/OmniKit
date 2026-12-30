@@ -87,6 +87,9 @@ runtime не может построить.
          - с `ldr x22, [x22, #0]` (`task-791`) → `freed pointer was not the last allocation` в `Claude + 0x18ab850`;
          - без `ldr x22, [x22, #0]` (`task-782`, `x22 = child_ctx`) → `swift_task_dealloc` проходит чисто, выполнение продвигается до `libswift_Concurrency.dylib + 0x2dcbc` → `libobjc.A.dylib + 0x50fc` (`x19 = 0`, `x0 = 0`, т.к. `Optional<Element>.none` не записан в `x0`).
        - Также по `mem[x0]` подтверждено, что Claude доходит до инициализации телеметрии (`"iPad6,4","memory_size":2066612224,...`, `KSMachineContext.c`).
+       - По дескрипторам в `excdbg` (`2fe87dd`) идентифицирован конкретный тип: **`AsyncMapSequence.Iterator`** (`desc = 0x19f8fb790`, parent `desc = 0x19f8fb734`).
+       - В iOS 16.5 `libswift_Concurrency.tbd` присутствуют настоящие `_$ss16AsyncMapSequenceV8IteratorV4nextq_SgyYaKF` / `Tu` и `_$sScI4next7ElementQzSgyYaKFTj`.
+       - Дизассемблирование `tools/research/ordinal-patch-probe/conc-extras/next_isolation.swift` (`6c92f8c`, Swift 5.8) подтвердило, что `_$sScI4next7ElementQzSgyYaKFTj` ожидает `x1 = Self metadata`, `x2 = PWT` (`AsyncIteratorProtocol`), `x20 = inout self`, а в `task-831` у переданной witness table `x3` по смещению `[x3 + 0x10]` лежит `Struct` metadata (`desc = 0x19f8fc880`), а не `Tu`.
 
 ## Что дальше (по порядку)
 
