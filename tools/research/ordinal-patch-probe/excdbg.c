@@ -132,13 +132,24 @@ static void *exc_thread(void *arg) {
         resolve_addr(g_task, ts.__x[11], "x11");
         resolve_addr(g_task, ts.__x[0], "x0");
         resolve_addr(g_task, ts.__x[1], "x1");
+        resolve_addr(g_task, ts.__x[2], "x2");
+        uint64_t x2_10 = 0;
+        if (ts.__x[2] > 0x10000 && tr(g_task, ts.__x[2] + 0x10, &x2_10, 8) == KERN_SUCCESS) {
+            resolve_addr(g_task, x2_10, "[x2+0x10]");
+            dump_mem(g_task, x2_10, "[x2+0x10]");
+        }
         printf("MEM:\n");
+        dump_mem(g_task, ts.__x[2], "x2");
         dump_mem(g_task, pc, "pc");
         dump_mem(g_task, ts.__x[0], "x0");
         dump_mem(g_task, ts.__x[1], "x1");
         dump_mem(g_task, ts.__x[17], "x17");
         dump_mem(g_task, ts.__x[11], "x11");
-        dump_mem(g_task, lr - 16, "lr-16");
+        dump_mem(g_task, ts.__x[16], "x16");
+        dump_mem(g_task, ts.__x[16] + 64, "x16+64");
+        dump_mem(g_task, lr - 32, "lr-32");
+        dump_mem(g_task, lr, "lr");
+        dump_mem(g_task, ts.__x[19], "x19");
         printf("BACKTRACE:\n");
         uint64_t cur_fp = fp;
         for (int f = 0; f < 16 && cur_fp > 0x10000; f++) {
