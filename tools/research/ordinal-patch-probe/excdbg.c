@@ -128,12 +128,16 @@ static void *exc_thread(void *arg) {
         resolve_addr(g_task, pc, "pc");
         resolve_addr(g_task, lr, "lr");
         resolve_addr(g_task, ts.__x[16], "x16");
+        resolve_addr(g_task, ts.__x[17], "x17");
+        resolve_addr(g_task, ts.__x[11], "x11");
         resolve_addr(g_task, ts.__x[0], "x0");
         resolve_addr(g_task, ts.__x[1], "x1");
         printf("MEM:\n");
         dump_mem(g_task, pc, "pc");
         dump_mem(g_task, ts.__x[0], "x0");
         dump_mem(g_task, ts.__x[1], "x1");
+        dump_mem(g_task, ts.__x[17], "x17");
+        dump_mem(g_task, ts.__x[11], "x11");
         dump_mem(g_task, lr - 16, "lr-16");
         printf("BACKTRACE:\n");
         uint64_t cur_fp = fp;
