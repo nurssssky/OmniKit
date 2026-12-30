@@ -297,8 +297,8 @@ int main(int argc, char **argv) {
                     fprintf(stderr, "launchpatch: codepatch write %d\n", kr2);
                     ok = 0; break;
                 }
-                printf("launchpatch: codepatch %llu bytes at 0x%llx\n",
-                       (unsigned long)n, (unsigned long long)addr);
+                printf("launchpatch: codepatch %zu bytes at 0x%llx\n",
+                       n, (unsigned long long)addr);
             }
         }
         free(copy);
