@@ -76,8 +76,16 @@ runtime не может построить.
      - `liblibDispatchc.dylib`: реализованы `OS_dispatch_queue_serial.init`, `AttributesVMa`/`VMn`/`SetAlgebra` (`Mc`), `asUnownedSerialExecutor`.
      - `libFixTq.dylib`: constructor-фильтр `__TEXT,__swift5_proto`, обнуляющий 230 out-of-bounds iOS 17 `Tq` записей.
      - `libUIKitCompat.dylib`: категория `UITraitCollection (OmniKitCompat)` для `traitCollectionWithTraits:` и `traitCollectionByModifyingTraits:`.
-     - `excdbg`: arm64 Mach exception-port отладчик с `stderr` drain и frame-pointer backtrace.
-     - **Текущий краш:** `EXC type=10 code0=0xa100002 code1=0xb26a89d90` на main runloop — `AsyncIteratorProtocol.next(isolation:)` (`Tj` dispatch thunk) ожидает вызов через witness table.
+     - `excdbg`: arm64 Mach exception-port отладчик (`tools/research/ordinal-patch-probe/excdbg.c`, коммит `08abd52`) с резолвом образов из dyld shared cache (`TASK_DYLD_INFO`), дампом регистров/памяти и frame-pointer backtrace.
+     - `launchpatch.c`: добавлен динамический сброс `SG_READ_ONLY` у `__DATA_CONST` через `OMNIKIT_CLEAR_DATA_CONST_RO=1` (коммит `997f19b`) и исправлен формат `printf` (`e2938c7`).
+     - **Текущий краш (снят `excdbg_v2`):**
+       - `EXC type=10 code_cnt=2 code0=0xa100002 code1=0x80a98b670`
+       - `pc = x3 = 0x80a98b670` (неисполняемый адрес в куче, заголовок Swift HeapObject/метаданных)
+       - `lr = 0x19f8eec30` → `libswift_Concurrency.dylib + 0x2dc30`
+       - `x16 = 0x19f8e28d4` → `libswift_Concurrency.dylib + 0x218d4`
+       - Стек: `libswift_Concurrency.dylib + 0x2e9d8` → `libdispatch.dylib + 0x10b28` → `+0x1082c` → `CoreFoundation` → `GraphicsServices` → `UIKitCore` → `SwiftUI` → `Claude + 0x222fcc` → `Claude + 0x4028`.
+       - Проверено локально: все 5 `Tu`-дескрипторов и реализации `next(isolation:)` / `TaskGroup.next(isolation:)` / трамплин `AsyncIteratorProtocol.next(isolation:)` (`0x4840`) в `libConc.dylib` валидны; `asUnownedSerialExecutor` (`0x44f0`) в `liblibDispatchc.dylib` корректно делает tail-call на stub `0x46c0`.
+       - Значит, причина неисполняемого `x3` — в конкретном `Task`/`Job`, попадающем в main-actor executor `libswift_Concurrency.dylib + 0x2dc30` (либо в другом слое среди 39 замен в `/var/jb/tmp/pairs.txt`).
 
 ## Что дальше (по порядку)
 
