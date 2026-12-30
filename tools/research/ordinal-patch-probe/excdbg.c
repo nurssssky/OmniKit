@@ -151,6 +151,18 @@ static void *exc_thread(void *arg) {
                     tr(g_task, na, tname, sizeof(tname) - 1);
                     printf("  x%d type_name (desc=0x%llx): %s\n", (ri == 0 ? 4 : 1),
                            (unsigned long long)desc, tname);
+                    int32_t rel_parent = 0;
+                    if (tr(g_task, desc + 4, &rel_parent, 4) == KERN_SUCCESS && rel_parent != 0) {
+                        uint64_t pdesc = (uint64_t)((int64_t)(desc + 4) + rel_parent);
+                        int32_t rel_pname = 0;
+                        if (tr(g_task, pdesc + 8, &rel_pname, 4) == KERN_SUCCESS) {
+                            uint64_t pna = (uint64_t)((int64_t)(pdesc + 8) + rel_pname);
+                            char pname[128] = {0};
+                            tr(g_task, pna, pname, sizeof(pname) - 1);
+                            printf("  x%d parent_name (desc=0x%llx): %s\n", (ri == 0 ? 4 : 1),
+                                   (unsigned long long)pdesc, pname);
+                        }
+                    }
                 }
             }
         }
