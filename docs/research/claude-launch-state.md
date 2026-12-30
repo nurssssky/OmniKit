@@ -89,7 +89,7 @@ runtime не может построить.
        - Также по `mem[x0]` подтверждено, что Claude доходит до инициализации телеметрии (`"iPad6,4","memory_size":2066612224,...`, `KSMachineContext.c`).
        - По дескрипторам в `excdbg` (`2fe87dd`) идентифицирован конкретный тип: **`AsyncMapSequence.Iterator`** (`desc = 0x19f8fb790`, parent `desc = 0x19f8fb734`).
        - В iOS 16.5 `libswift_Concurrency.tbd` присутствуют настоящие `_$ss16AsyncMapSequenceV8IteratorV4nextq_SgyYaKF` / `Tu` и `_$sScI4next7ElementQzSgyYaKFTj`.
-       - Дизассемблирование `tools/research/ordinal-patch-probe/conc-extras/next_isolation.swift` (`6c92f8c`, Swift 5.8) подтвердило, что `_$sScI4next7ElementQzSgyYaKFTj` ожидает `x1 = Self metadata`, `x2 = PWT` (`AsyncIteratorProtocol`), `x20 = inout self`, а в `task-831` у переданной witness table `x3` по смещению `[x3 + 0x10]` лежит `Struct` metadata (`desc = 0x19f8fc880`), а не `Tu`.
+       - Дизассемблирование `tools/research/ordinal-patch-probe/conc-extras/next_isolation.swift` (`6c92f8c`, Swift 5.8) подтвердило, что `_$sScI4next7ElementQzSgyYaKFTj` ожидает `x1 = Self metadata`, `x2 = PWT` (`AsyncIteratorProtocol`), `x20 = inout self`, а в `task-831` у переданной witness table `x3` по смещению `[x3 + 0x10]` лежит `Struct` metadata (`desc = 0x19f8fc880`), а не `Tu` (при этом `x3` совпадает с полем `x4 + 0x20`, т.е. это generic-requirement PWT базовой последовательности внутри `AsyncMapSequence.Iterator`, а не witness table самого `AsyncMapSequence.Iterator: AsyncIteratorProtocol`; нужен `swift_conformsToProtocol(x4, &_$sScIMp)`).
 
 ## Что дальше (по порядку)
 
