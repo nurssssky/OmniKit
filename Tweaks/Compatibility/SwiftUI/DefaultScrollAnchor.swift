@@ -32,8 +32,13 @@ private struct AnchorState {
             addedInsets.top = max(0, spaceY) * y
             baseInsets.left += addedInsets.left
             baseInsets.top += addedInsets.top
-            if scroll.contentInset != baseInsets { scroll.contentInset = baseInsets }
+        } else {
+            // A modifier update can change its role without replacing the
+            // attachment's state. Release only this attachment's alignment
+            // contribution when the new role no longer owns it.
+            addedInsets = .zero
         }
+        if scroll.contentInset != baseInsets { scroll.contentInset = baseInsets }
 
         let next = scroll.omniOffsetLimits
         defer { limits = next }
