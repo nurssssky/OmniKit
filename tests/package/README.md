@@ -106,3 +106,28 @@ python3 tests/package/verify_providers.py next-default.deb --profile libraries -
 
 This is a release-candidate identity check only, not a local device installed
 version check or an instruction to install either profile.
+
+## Source-owned Settings payload check
+
+`verify_settings_payload.py` is a separate offline check for the ordinary
+Settings bundle, not a package-wide verifier and not a provider gate. For a
+previously built normal, libraries-only or embedded rootless release, run:
+
+```sh
+python3 tests/package/verify_settings_payload.py package.deb
+```
+
+Only three exact source-owned paths are read into bounded memory: `OmniKitPrefs`
+(mode 0755), its `Info.plist`, and its PreferenceLoader entry plist (both 0644).
+Missing, duplicate, linked, unsafe-ancestor, nonregular or incorrect-mode
+payloads fail. With the existing static Mach-O parser, require a thin arm64,
+two-level iOS dylib, OS 15.0, link SDK 16.5 (override with `--sdk` only for an
+intentional toolchain change), and the actual rootless bundle install ID.
+Compare the bundle executable, identifier, package type and principal class,
+and the loader bundle, detail, cell and controller flag to repository source;
+check that those executable/bundle/controller references agree. `--json`
+prints only source-owned static metadata, sizes and digests to stdout. This
+check never extracts unknown members, loads code, installs a package or
+contacts a device. It does not prove that Settings opens, that the controller
+class is registered at runtime or that all other payloads are complete. Keep the
+provider and three-profile payload gates separate.
