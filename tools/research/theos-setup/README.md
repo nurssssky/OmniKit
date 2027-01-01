@@ -94,3 +94,126 @@ are still required for those gates. To run the synthetic setup guard tests:
 ```sh
 python3 -m unittest discover -s tools/research/theos-setup -p 'test_setup_host_toolchain.py'
 ```
+
+### Alternative: official upstream Swift 5.8 for Linux host tests
+
+When only the host compiler is missing, the official Swift.org Linux release
+can be used independently of the community-repacked compiler above. This
+alternative was tested on Debian 13 amd64 with the Ubuntu 22.04 Swift 5.8
+release and the already verified Debian host linker helper (`ld.gold` in
+the cache's `bin/`). It needs about 2.3 GB of archive and extracted data,
+and neither restores an iOS SDK nor builds a `.deb`.
+
+The exact archive is `swift-5.8-RELEASE-ubuntu22.04.tar.gz`, 544139004 bytes,
+SHA-256 `352575d5f14d59978d27449b61ca4d6e5f638b83258fac0d66cd7d99034e2760`
+(measured from the verified release). The [official release listing](https://www.swift.org/install/linux/ubuntu/22_04/)
+and [Swift signing keys](https://www.swift.org/keys/active/) identify the
+Swift 5.x signing fingerprint `A62AE125BBBFBB96A6E042EC925CC1CCED3D1561`.
+The detached signature was made on 2023-03-30, before the key's expiration
+on 2025-03-19. GnuPG reported a good historical signature and `VALIDSIG`, with
+an expired-key warning; this is not a currently unexpired signing key.
+Check both the pinned digest and signature. Stop on any verification failure;
+do not disable signature checks or change the system clock.
+
+For a fresh, private absolute directory outside the checkout (`HOST`), with
+network access authorized, Bash and Python 3.12+:
+
+```bash
+set -euo pipefail
+HOST=/absolute/existing/parent/swift-host-upstream-58
+mkdir -m 700 "$HOST"
+(
+    cd "$HOST"
+    mkdir -m 700 gpg
+    archive=swift-5.8-RELEASE-ubuntu22.04.tar.gz
+    url=https://download.swift.org/swift-5.8-release/ubuntu2204/swift-5.8-RELEASE
+    curl -q --proto '=https' --proto-redir '=https' -fLsS --max-time 420 -o "$archive" "$url/$archive"
+    curl -q --proto '=https' --proto-redir '=https' -fLsS --max-time 30 -o "$archive.sig" "$url/$archive.sig"
+    curl -q --proto '=https' --proto-redir '=https' -fLsS --max-time 30 -o release.asc https://www.swift.org/keys/release-key-swift-5.x.asc
+    test "$(wc -c < "$archive")" -eq 544139004
+    echo "352575d5f14d59978d27449b61ca4d6e5f638b83258fac0d66cd7d99034e2760  $archive" | sha256sum -c -
+    fingerprint=A62AE125BBBFBB96A6E042EC925CC1CCED3D1561
+    test "$(gpg --no-options --homedir "$PWD/gpg" --batch --with-colons --show-keys release.asc | awk -F: '$1=="fpr" {print $10}')" = "$fingerprint"
+    gpg --no-options --homedir "$PWD/gpg" --batch --dearmor --output "$PWD/swift58.gpg" release.asc
+    gpg --no-options --homedir "$PWD/gpg" --batch --no-auto-key-retrieve --no-default-keyring \
+        --keyring "$PWD/swift58.gpg" --status-fd 1 --verify "$archive.sig" "$archive" >signature-status.txt
+    grep -F "[GNUPG:] VALIDSIG $fingerprint 2023-03-30 " signature-status.txt
+    python3 - <<'PY'
+from pathlib import Path, PurePosixPath
+import tarfile
+
+top = "swift-5.8-RELEASE-ubuntu22.04"
+destination = Path("toolchain").resolve()
+destination.mkdir(mode=0o700, exist_ok=False)
+with tarfile.open(top + ".tar.gz", "r|gz") as archive:
+    def host_members():
+        for member in archive:
+            path = PurePosixPath(member.name)
+            assert path.parts and path.parts[0] == top and not path.is_absolute()
+            assert ".." not in path.parts
+            assert member.isfile() or member.isdir() or member.issym() or member.islnk()
+            assert not any(part.endswith(".sdk") for part in path.parts)
+            assert path.name not in {"SDKSettings.plist", "SDKSettings.json"}
+            yield member
+    archive.extractall(destination, members=host_members(), filter="data")
+PY
+)
+```
+
+Reuse the exact verified archive and extracted compiler while present; do
+not substitute an unrelated download. With the verified host-tool cache
+already available (no system package installation), run from the project root:
+
+```bash
+CACHE=/absolute/existing/parent/.omnikit-toolchain-cache
+export PATH="$CACHE/bin:/usr/bin:$PATH"
+export TMPDIR="$CACHE/tmp"
+export SWIFTC="$HOST/toolchain/swift-5.8-RELEASE-ubuntu22.04/usr/bin/swiftc"
+export OMNIKIT_HOST_SWIFTC="$SWIFTC"
+export THEOS="$HOST/toolchain"  # host fixture directory convention only
+export PATH="$(dirname "$SWIFTC"):$PATH"
+"$SWIFTC" --version
+printf 'print("OMNIKIT_OFFICIAL_SWIFT58_HOST_SMOKE_PASS")\n' > "$HOST/smoke.swift"
+"$SWIFTC" -module-cache-path "$HOST/smoke-cache" "$HOST/smoke.swift" -o "$HOST/smoke"
+"$HOST/smoke"
+bash tests/swiftui/test-animation-math-host.sh
+```
+
+Actual Linux smoke output was Swift 5.8, `x86_64-unknown-linux-gnu`, and
+`OMNIKIT_OFFICIAL_SWIFT58_HOST_SMOKE_PASS`. The animation suite passed all
+six checks, including `KEYFRAME_PLAYBACK_LIFECYCLE_PASS` with
+`cancel_reentry=play,stop`. To reproduce the red cancellation test using
+the previous, unmodified player with the new regression fixture, without
+changing the checkout:
+
+```bash
+S=Tweaks/Compatibility/SwiftUI
+T=tests/swiftui
+W=$(mktemp -d "$HOST/reentry.XXXXXX")
+git show "fe64ad8fb5428e1b8f59e278b1fde235d61efa10:$S/KeyframePlayback.swift" > "$W/KeyframePlayback.swift"
+for pair in SwiftUI:AnimationMathHostStandins Combine:KeyframePlaybackHostCombineStandins; do
+    name=${pair%:*}
+    "$SWIFTC" -module-cache-path "$W/cache" -module-name "$name" -parse-as-library \
+        -emit-module -emit-library -emit-module-path "$W/$name.swiftmodule" \
+        "$T/${pair#*:}.swift" -o "$W/lib$name.so"
+done
+"$SWIFTC" -module-cache-path "$W/cache" -I "$W" -L "$W" -lSwiftUI -lCombine \
+    -Xlinker -rpath -Xlinker "$W" -Onone -g "$S/Keyframes.swift" "$S/KeyframeBuilders.swift" \
+    "$S/Spring.swift" "$S/UnitCurve.swift" "$S/KeyframeTimeline.swift" \
+    "$W/KeyframePlayback.swift" "$T/KeyframePlaybackLifecycleTest.swift" -o "$W/player"
+if (ulimit -c 0; "$W/player"); then
+    echo "Expected baseline cancellation regression to fail" >&2
+    exit 1
+else
+    test "$?" -eq 132  # observed Linux precondition trap (SIGILL)
+fi
+```
+
+The baseline failed the nested-play precondition; the current-source suite
+above passed. A separate injected-clock probe
+compiled the actual KeyframePlayback and timeline sources with the existing
+SwiftUI/Combine host stand-ins: the old cancellation-reentry path scheduled
+three timers, rendered `20 → 105 → 25`, cancelled `[0, 2]`, and exited 1;
+the corrected path scheduled two timers, rendered `100 → 105 → 105`,
+cancelled `[0, 1]`, and exited 0. This is native Linux host behavior,
+not an iOS ABI, app-launch, or package verification result.
