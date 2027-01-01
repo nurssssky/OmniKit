@@ -21,7 +21,25 @@ def binding_text(path, arch="arm64"):
     return subprocess.check_output([*command, "--chained-fixups", str(path)], text=True)
 
 
-def parse_bindings(text, libraries):
+def undefined_symbol_text(path, arch="arm64"):
+    """Read the nlist undefined-symbol strength information without loading."""
+    return subprocess.check_output(
+        [*llvm_tool("llvm-nm"), "--arch=" + arch, "-m", str(path)], text=True)
+
+
+def undefined_symbol_strength(text):
+    """Match exact (provider, raw symbol) keys in llvm-nm's Mach-O output."""
+    pattern = re.compile(
+        r"^\s*\(undefined\)\s+(weak external|external)\s+(\S+)\s+"
+        r"\(from ([^)]+)\)\s*$", re.MULTILINE)
+    found = {}
+    for match in pattern.finditer(text):
+        key = (match[3], match[2])
+        found[key] = found.get(key, True) and match[1] == "weak external"
+    return found
+
+
+def parse_bindings(text, libraries, undefined_symbols=None):
     found = {name: {} for name in libraries}
 
     def record(library, symbol, weak):
@@ -45,8 +63,34 @@ def parse_bindings(text, libraries):
             raise ValueError(f"Expected {count[1]} chained imports, parsed {seen}")
     else:
         pattern = re.compile(r"\s(" + "|".join(map(re.escape, libraries)) + r")\s+(\S+)(.*)")
+        table = None
+        pending_lazy = set()
         for line in text.splitlines():
+            if line.strip() in {"Bind table:", "Lazy bind table:", "Weak bind table:"}:
+                table = line.strip()
+                continue
             match = pattern.search(line)
-            if match:
-                record(match[1], match[2], "weak_import" in match[3] or "weak import" in match[3])
+            if not match:
+                continue
+            library, symbol, tail = match.groups()
+            weak = "weak_import" in tail or "weak import" in tail
+            if undefined_symbols is not None and table == "Weak bind table:":
+                # The weak bind table does not carry a library ordinal.
+                continue
+            if undefined_symbols is not None and table == "Lazy bind table:" and not weak:
+                # LLVM's legacy lazy table may omit the weak-import flag even
+                # for a symbol whose regular bind/nlist declares it weak.
+                pending_lazy.add((library, symbol))
+            else:
+                record(library, symbol, weak)
+
+        if pending_lazy:
+            strengths = undefined_symbol_strength(undefined_symbols)
+            for library, symbol in sorted(pending_lazy):
+                if found[library].get(symbol) is False:
+                    continue  # An explicit strong regular bind already wins.
+                if (library, symbol) not in strengths:
+                    raise ValueError(f"{library}: cannot classify an unmarked lazy binding "
+                                     "from the undefined symbol table")
+                record(library, symbol, strengths[(library, symbol)])
     return found
