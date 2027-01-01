@@ -349,6 +349,18 @@ def inspect_package(package, profile, flags, sdk):
             'scope': 'owned package metadata and export names only; no runtime binding, behavior, or rpath resolution claim'}
 
 
+def read_baseline_report(path):
+    # Generated reports are unambiguous JSON objects. Reject duplicate members
+    # instead of silently trusting whichever value the parser sees last.
+    def unique_members(pairs):
+        result = {}
+        for key, value in pairs:
+            require(key not in result, 'duplicate JSON object member in baseline report')
+            result[key] = value
+        return result
+    return json.loads(path.read_text(encoding='utf-8'), object_pairs_hook=unique_members)
+
+
 def compare_common(previous, current):
     require(isinstance(previous, dict) and isinstance(current, dict) and
             previous.get('schema_version') == current.get('schema_version') == 1,
@@ -438,7 +450,7 @@ def main():
             require(not os.path.lexists(args.output), 'report output already exists; choose a new path')
         report = inspect_package(args.package, args.profile, flags, args.sdk)
         if args.compare_common:
-            previous = json.loads(args.compare_common.read_text())
+            previous = read_baseline_report(args.compare_common)
             report['common_providers_unchanged'] = compare_common(previous, report)
             if args.release_check:
                 report['release_version_check'] = verify_release_version(previous, report)

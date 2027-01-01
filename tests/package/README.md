@@ -74,7 +74,10 @@ only package-owned metadata, approved system install/dependency paths, counts
 and hashes, not third-party app imports or local filesystem paths.
 
 `--compare-common` accepts a previous JSON report from this verifier for the same
-or subset profile, requires every baseline provider remain, and compares exact
+or subset profile. Duplicate JSON object members are rejected, including nested
+provider fields. The prior report must be trusted local evidence; parsing does
+not authenticate its origin or bind a separately supplied report to a package.
+The comparison requires every baseline provider remain, and compares exact
 install IDs/versions, platform/minOS/SDK/header flags, ordered load-command
 kinds/names/versions, ordered rpaths, and export-name digests/count/manifest
 status. Rebuilt file SHA/size and trie byte size are excluded from equality

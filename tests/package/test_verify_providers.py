@@ -346,6 +346,42 @@ class ReleaseVersionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'distinct Debian versions'):
             verify_release_version(default, claimed_distinct)
 
+    def test_duplicate_json_members_are_rejected_before_output(self):
+        previous = self.report('0.0.1-138+debug')
+        current = self.report('0.0.1-139+debug', digest='b' * 64)
+        facts = dict(install_id={}, platform='ios', minimum_os='16.0', sdk='16.5',
+                     architecture='arm64', header_flags='0x00000085', rpaths=[], dependencies=[],
+                     exports={'manifest_exact': False})
+        for report in (previous, current):
+            report['providers'] = {name: copy.deepcopy(facts) for name in report['providers']}
+        original = json.dumps(previous)
+        bad_reports = (
+            original.replace('"package_version": "0.0.1-138+debug"',
+                             '"package_version": "0.0.1-139+debug", "package_version": "0.0.1-138+debug"', 1),
+            original.replace('"profile": "libraries"', '"profile": "normal", "profile": "libraries"', 1),
+            original.replace('"platform": "ios"', '"platform": "macos", "platform": "ios"', 1),
+        )
+        for index, content in enumerate(bad_reports):
+            self.assertNotEqual(content, original)
+            for release in (False, True):
+                with self.subTest(case=index, release=release), tempfile.TemporaryDirectory() as d:
+                    root = Path(d)
+                    prior = root / 'prior.json'; prior.write_text(content)
+                    output = root / 'output.json'
+                    argv = ['verify_providers.py', str(root / 'synthetic.deb'), '--profile', 'libraries',
+                            '--uikit', '--compare-common', str(prior), '--output', str(output)]
+                    if release:
+                        argv.append('--release-check')
+                    stderr = io.StringIO()
+                    with mock.patch.object(sys, 'argv', argv), \
+                            mock.patch('verify_providers.inspect_package', return_value=copy.deepcopy(current)), \
+                            contextlib.redirect_stderr(stderr), contextlib.redirect_stdout(io.StringIO()), \
+                            self.assertRaises(SystemExit) as failure:
+                        main()
+                    self.assertEqual(failure.exception.code, 1)
+                    self.assertIn('duplicate JSON object member', stderr.getvalue())
+                    self.assertFalse(output.exists())
+
     def test_malformed_report_and_invalid_version(self):
         old = self.report('0.0.1-135+debug')
         bad = self.report('1_bad', digest='b' * 64)
