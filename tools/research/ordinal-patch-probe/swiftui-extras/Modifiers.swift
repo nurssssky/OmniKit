@@ -11,12 +11,6 @@ public extension View {
     func environment<T: AnyObject & Observable>(_ object: T?) -> some View {
         self
     }
-    func onChange<V: Equatable>(of value: V, initial: Bool = false, _ action: @escaping (V, V) -> Void) -> some View {
-        self
-    }
-    func onChange<V: Equatable>(of value: V, initial: Bool = false, _ action: @escaping () -> Void) -> some View {
-        self
-    }
     func toolbarVisibility(_ visibility: Visibility, for bars: ToolbarPlacement...) -> some View {
         self
     }

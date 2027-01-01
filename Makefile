@@ -1,6 +1,19 @@
 THEOS_PACKAGE_SCHEME = rootless
 ARCHS = arm64
 
+ifeq ($(OMNIKIT_EXPERIMENTAL_EMBEDDED),1)
+ifneq ($(OMNIKIT_EXPERIMENTAL_COMPAT_LIBRARIES),1)
+$(error Embedded libraries require OMNIKIT_EXPERIMENTAL_COMPAT_LIBRARIES=1)
+endif
+ifeq ($(OMNIKIT_EXPERIMENTAL_EARLY_LAUNCH),1)
+$(error Embedded libraries require explicit client linkage)
+endif
+# Keep the two install-name variants apart, including SwiftUI's dependency
+# on Symbols. Theos can otherwise reuse an already linked library.
+export THEOS_OBJ_DIR_NAME = obj-embedded$(_THEOS_OBJ_DIR_EXTENSION)
+export OMNIKIT_SWIFT_INSTALL_DIR := @rpath
+export OMNIKIT_SYMBOLS_INSTALL_NAME := @rpath/libOmniKitSymbols.dylib
+endif
 
 ifneq ($(filter 1,$(OMNIKIT_DIRECT_TEST)),)
 TARGET := iphone:clang:16.5:16.0
@@ -36,7 +49,7 @@ after-stage::
 	cp Tweaks/Compatibility/Observation/LICENSE.txt "$(THEOS_STAGING_DIR)/Library/OmniKit/Licenses/Swift-LICENSE.txt"
 endif
 ifeq ($(OMNIKIT_EXPERIMENTAL_COMPAT_LIBRARIES),1)
-SUBPROJECTS += Tweaks/Compatibility/Synchronization Tweaks/Compatibility/SwiftUI
+SUBPROJECTS += Tweaks/Compatibility/Synchronization Tweaks/Compatibility/DeveloperToolsSupport Tweaks/Compatibility/SwiftUI
 ifneq ($(OMNIKIT_EXPERIMENTAL_EARLY_LAUNCH),1)
 SUBPROJECTS += Tweaks/Compatibility/SwiftCore/Metadata
 endif
@@ -50,5 +63,47 @@ $(error Static arrays are limited to explicitly linked test clients)
 endif
 after-stage::
 	THEOS="$(THEOS)" bash Tweaks/Compatibility/SwiftCore/build-static-arrays.sh "$(THEOS_STAGING_DIR)/Library/OmniKit"
+endif
+ifeq ($(OMNIKIT_EXPERIMENTAL_CONCURRENCY),1)
+ifneq ($(OMNIKIT_EXPERIMENTAL_COMPAT_LIBRARIES),1)
+$(error Concurrency requires OMNIKIT_EXPERIMENTAL_COMPAT_LIBRARIES=1)
+endif
+ifeq ($(OMNIKIT_EXPERIMENTAL_EARLY_LAUNCH),1)
+$(error Concurrency is limited to explicitly linked test clients)
+endif
+after-stage::
+	THEOS="$(THEOS)" bash Tweaks/Compatibility/Concurrency/build.sh "$(THEOS_STAGING_DIR)/Library/OmniKit"
+endif
+ifeq ($(OMNIKIT_EXPERIMENTAL_FOUNDATION),1)
+ifneq ($(OMNIKIT_EXPERIMENTAL_COMPAT_LIBRARIES),1)
+$(error Foundation requires OMNIKIT_EXPERIMENTAL_COMPAT_LIBRARIES=1)
+endif
+ifeq ($(OMNIKIT_EXPERIMENTAL_EARLY_LAUNCH),1)
+$(error Foundation is limited to explicitly linked test clients)
+endif
+after-stage::
+	mkdir -p "$(THEOS_STAGING_DIR)/Library/OmniKit/Licenses"
+	cp Tweaks/Compatibility/Foundation/LICENSE.md "$(THEOS_STAGING_DIR)/Library/OmniKit/Licenses/SwiftFoundation-LICENSE.md"
+	THEOS="$(THEOS)" bash Tweaks/Compatibility/Foundation/build.sh "$(THEOS_STAGING_DIR)/Library/OmniKit"
+endif
+ifeq ($(OMNIKIT_EXPERIMENTAL_UIKIT),1)
+ifneq ($(OMNIKIT_EXPERIMENTAL_COMPAT_LIBRARIES),1)
+$(error UIKit requires OMNIKIT_EXPERIMENTAL_COMPAT_LIBRARIES=1)
+endif
+ifeq ($(OMNIKIT_EXPERIMENTAL_EARLY_LAUNCH),1)
+$(error UIKit is limited to explicitly linked test clients)
+endif
+after-stage::
+	THEOS="$(THEOS)" bash Tweaks/Compatibility/UIKit/build.sh "$(THEOS_STAGING_DIR)/Library/OmniKit" "$(THEOS_OBJ_DIR)/arm64"
+endif
+ifeq ($(OMNIKIT_EXPERIMENTAL_CORE_EXTRAS),1)
+ifneq ($(OMNIKIT_EXPERIMENTAL_COMPAT_LIBRARIES),1)
+$(error Core extras require OMNIKIT_EXPERIMENTAL_COMPAT_LIBRARIES=1)
+endif
+ifeq ($(OMNIKIT_EXPERIMENTAL_EARLY_LAUNCH),1)
+$(error Core extras are limited to explicitly linked test clients)
+endif
+after-stage::
+	THEOS="$(THEOS)" bash Tweaks/Compatibility/SwiftCore/build-core-extras.sh "$(THEOS_STAGING_DIR)/Library/OmniKit"
 endif
 include $(THEOS_MAKE_PATH)/aggregate.mk

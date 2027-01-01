@@ -25,7 +25,7 @@ symbols="$libs/libOmniKitSymbols.dylib"
 ui="$libs/libOmniKitSwiftUI.dylib"
 metadata="$libs/libOmniKitSwiftMetadata.dylib"
 metadata_exports="$here/../../../Tweaks/Compatibility/SwiftCore/Metadata/exports.txt"
-sed 's/2$//' "$metadata_exports" > "$work/native-lookups"
+sed -n 's/2$//p' "$metadata_exports" > "$work/native-lookups"
 llvm-nm -m -u "$metadata" > "$work/metadata.bindings"
 awk '/\(undefined\) external .* \(from libswiftCore\)/ {print $3}' \
     "$work/metadata.bindings" | sort > "$work/metadata-imports"
@@ -126,7 +126,7 @@ link_layout() {
     ldid -S "$work/$name"
 }
 
-binaries=("$work/effects" "$work/effects.local" "$work/transition" "$ui" "$metadata")
+binaries=("$libs/libOmniKitResources.dylib" "$work/effects" "$work/effects.local" "$work/transition" "$ui" "$metadata")
 if (( ${#options[@]} )); then
     storage="$libs/libOmniKitStaticArrays.dylib"
     # Compare Apple's original binaries with clients linked from the same objects.

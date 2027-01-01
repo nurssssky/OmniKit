@@ -1,0 +1,155 @@
+import ObjectiveC
+import Foundation
+import OmniKitTraitBridge
+
+private final class OmniTraitChangeRegistration: NSObject, UITraitChangeRegistration {
+    let traits: [UITrait]
+    let handler: (AnyObject, UITraitCollection) -> Void
+
+    init(traits: [UITrait], handler: @escaping (AnyObject, UITraitCollection) -> Void) {
+        self.traits = traits
+        self.handler = handler
+    }
+
+    func copy(with zone: NSZone? = nil) -> Any {
+        self
+    }
+}
+
+private var registrationsKey: UInt8 = 0
+
+private final class RegistrationList: NSObject {
+    var items: [OmniTraitChangeRegistration] = []
+}
+
+private func registrationList(for object: AnyObject) -> RegistrationList {
+    if let existing = objc_getAssociatedObject(object, &registrationsKey) as? RegistrationList {
+        return existing
+    }
+    let list = RegistrationList()
+    objc_setAssociatedObject(object, &registrationsKey, list, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+    return list
+}
+
+private func unregister(_ registration: any UITraitChangeRegistration, on object: AnyObject) {
+    guard let token = registration as? OmniTraitChangeRegistration,
+          let list = objc_getAssociatedObject(object, &registrationsKey) as? RegistrationList else { return }
+    list.items.removeAll { $0 === token }
+}
+
+private func equal<T: Equatable>(_ value: T, _ other: Any) -> Bool {
+    guard let typed = other as? T else { return false }
+    return value == typed
+}
+
+private func changed<T: UITraitDefinition>(
+    _ trait: T.Type, from previous: UITraitCollection, to current: UITraitCollection
+) -> Bool {
+    // UITraitDefinition.Value is unconstrained. When comparison is impossible,
+    // notify conservatively so a custom trait never silently misses an update.
+    guard let value = previous[trait] as? any Equatable else { return true }
+    return !equal(value, current[trait])
+}
+
+private func notifyTraitChange(on object: UITraitEnvironment, previousCollection: UITraitCollection?) {
+    guard let list = objc_getAssociatedObject(object, &registrationsKey) as? RegistrationList,
+          let previousCollection else { return }
+    let current = object.traitCollection
+    let snapshot = list.items
+    for entry in snapshot {
+        guard entry.traits.contains(where: { changed($0, from: previousCollection, to: current) }),
+              list.items.contains(where: { $0 === entry }) else { continue }
+        entry.handler(object, previousCollection)
+    }
+}
+
+private let installViewSwizzle: Void = {
+    let selector = #selector(UIView.traitCollectionDidChange(_:))
+    guard let method = class_getInstanceMethod(UIView.self, selector) else { return }
+    let originalIMP = method_getImplementation(method)
+    typealias OriginalFn = @convention(c) (AnyObject, Selector, UITraitCollection?) -> Void
+    let original = unsafeBitCast(originalIMP, to: OriginalFn.self)
+    let block: @convention(block) (UIView, UITraitCollection?) -> Void = { view, previous in
+        original(view, selector, previous)
+        notifyTraitChange(on: view, previousCollection: previous)
+    }
+    method_setImplementation(method, imp_implementationWithBlock(block))
+}()
+
+private let installControllerSwizzle: Void = {
+    let selector = #selector(UIViewController.traitCollectionDidChange(_:))
+    guard let method = class_getInstanceMethod(UIViewController.self, selector) else { return }
+    let originalIMP = method_getImplementation(method)
+    typealias OriginalFn = @convention(c) (AnyObject, Selector, UITraitCollection?) -> Void
+    let original = unsafeBitCast(originalIMP, to: OriginalFn.self)
+    let block: @convention(block) (UIViewController, UITraitCollection?) -> Void = { controller, previous in
+        original(controller, selector, previous)
+        notifyTraitChange(on: controller, previousCollection: previous)
+    }
+    method_setImplementation(method, imp_implementationWithBlock(block))
+}()
+
+extension UIView {
+    @discardableResult
+    @MainActor
+    public func registerForTraitChanges<TraitEnvironment: UITraitEnvironment>(
+        _ traits: [UITrait],
+        handler: @escaping (TraitEnvironment, UITraitCollection) -> Void
+    ) -> any UITraitChangeRegistration {
+        _ = installViewSwizzle
+        let token = OmniTraitChangeRegistration(traits: traits) { env, previous in
+            guard let typed = env as? TraitEnvironment else { return }
+            handler(typed, previous)
+        }
+        registrationList(for: self).items.append(token)
+        return token
+    }
+
+    @MainActor
+    public func unregisterForTraitChanges(_ registration: any UITraitChangeRegistration) {
+        unregister(registration, on: self)
+    }
+}
+
+extension UIViewController {
+    @discardableResult
+    @MainActor
+    public func registerForTraitChanges<TraitEnvironment: UITraitEnvironment>(
+        _ traits: [UITrait],
+        handler: @escaping (TraitEnvironment, UITraitCollection) -> Void
+    ) -> any UITraitChangeRegistration {
+        _ = installControllerSwizzle
+        let token = OmniTraitChangeRegistration(traits: traits) { env, previous in
+            guard let typed = env as? TraitEnvironment else { return }
+            handler(typed, previous)
+        }
+        registrationList(for: self).items.append(token)
+        return token
+    }
+
+    @MainActor
+    public func unregisterForTraitChanges(_ registration: any UITraitChangeRegistration) {
+        unregister(registration, on: self)
+    }
+}
+
+extension UIWindowScene {
+    @discardableResult
+    @MainActor
+    public func registerForTraitChanges<TraitEnvironment: UITraitEnvironment>(
+        _ traits: [UITrait],
+        handler: @escaping (TraitEnvironment, UITraitCollection) -> Void
+    ) -> any UITraitChangeRegistration {
+        let token = OmniTraitChangeRegistration(traits: traits) { env, previous in
+            guard let typed = env as? TraitEnvironment else { return }
+            handler(typed, previous)
+        }
+        registrationList(for: self).items.append(token)
+        return token
+    }
+
+    @MainActor
+    public func unregisterForTraitChanges(_ registration: any UITraitChangeRegistration) {
+        unregister(registration, on: self)
+    }
+}

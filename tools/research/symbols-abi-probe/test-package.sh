@@ -72,7 +72,7 @@ if [ "$#" -eq 2 ]; then
     diff -u "$here/../../../Tweaks/Compatibility/SwiftCore/Metadata/exports.txt" "$work/metadata-exports"
     objdump --macho --arch=arm64 --dylibs-used "$metadata" > "$work/metadata-deps"
     grep -Eq '^[[:space:]]+/usr/lib/swift/libswiftCore\.dylib ' "$work/metadata-deps"
-    echo 'PASS: separate metadata library exports five lookups and depends on system Core'
+    echo 'PASS: metadata library exports five lookups and the coroutine frame allocator'
 
     extract_library libOmniKitSwiftUI.dylib
     objdump --macho --arch=arm64 --dylib-id "$work/libOmniKitSwiftUI.dylib" > "$work/ui-id"
@@ -91,9 +91,15 @@ if [ "$#" -eq 2 ]; then
         failed=1
     fi
     grep -F '_$s7SwiftUI17ContentTransitionV12symbolEffect_' "$2/transition.imports" > "$work/transition"
-    awk '$2 ~ /^_\$s7SwiftUI/ {print $2}' "$work/ui-trie" > "$work/ui-exports"
-    diff -u "$work/transition" "$work/ui-exports"
-    echo 'PASS: SwiftUI adapter exports the SDK transition entry point'
+    awk '/^0x/ {print $2}' "$work/ui-trie" | sort > "$work/ui-exports"
+    diff -u "$here/../../../Tweaks/Compatibility/SwiftUI/exports.txt" "$work/ui-exports"
+    extract_library libOmniKitResources.dylib
+    objdump --macho --arch=arm64 --exports-trie "$work/libOmniKitResources.dylib" > "$work/resource-trie"
+    awk '/^0x/ {print $2}' "$work/resource-trie" | sort > "$work/resource-exports"
+    diff -u "$here/../../../Tweaks/Compatibility/DeveloperToolsSupport/exports.txt" "$work/resource-exports"
+    grep -F 'ContentTransitionV12symbolEffect_' "$work/ui-exports" > "$work/ui-transition"
+    diff -u "$work/transition" "$work/ui-transition"
+    echo 'PASS: SwiftUI exports the SDK transition, window initializer and both change overloads with descriptors'
 fi
 if [ "$arrays" = 1 ]; then
     extract_library libOmniKitStaticArrays.dylib

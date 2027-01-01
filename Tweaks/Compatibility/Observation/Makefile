@@ -11,5 +11,6 @@ libswiftObservation_FILES += Async/Observations.swift
 endif
 libswiftObservation_INSTALL_PATH = /Library/OmniKit
 libswiftObservation_SWIFTFLAGS = -module-name Observation -enable-library-evolution
-libswiftObservation_LDFLAGS = -Wl,-install_name,/usr/lib/swift/libswiftObservation.dylib
+OMNIKIT_SWIFT_INSTALL_DIR ?= /usr/lib/swift
+libswiftObservation_LDFLAGS = -Wl,-install_name,$(OMNIKIT_SWIFT_INSTALL_DIR)/libswiftObservation.dylib
 include $(THEOS_MAKE_PATH)/library.mk

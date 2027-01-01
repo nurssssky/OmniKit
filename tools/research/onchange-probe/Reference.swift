@@ -16,6 +16,10 @@ import Foundation
 import os
 import QuartzCore
 import SwiftUI
+#if OD_EMBEDDED
+import Symbols
+import UIKit
+#endif
 #if OD_PROVIDER
 import ProbeProvider
 #endif
@@ -42,6 +46,8 @@ struct StepRecord: Codable, Equatable {
     let equalityComparisons: Int
     /// Weak object state at close time; `nil` for scenarios without an object.
     let weakObjectAlive: Bool?
+    // Recorded only when both overloads run on the same row.
+    var zeroArgumentRenders: [Int]?
 }
 
 struct ScenarioRecord: Codable, Equatable {
@@ -59,6 +65,11 @@ struct TraceHost: Codable, Equatable {
     let osVersion: String
     /// `DTSDKName` when the bundle declares it, so the building SDK is visible.
     let sdk: String?
+    #if OD_EMBEDDED
+    let processID: Int32
+    let importsChecked: Int32
+    let activeKeyWindow: Bool
+    #endif
 }
 
 struct TraceDocument: Codable, Equatable {
@@ -347,6 +358,10 @@ final class ScenarioProbe: ObservableObject, Identifiable {
         return observations
     }
 
+    #if OD_COMPAT
+    var zeroArgumentRenders: [Int] = []
+    #endif
+
     /// Comparisons `CustomValue` made since the previous drain, rebased by
     /// `drain` so a final step report does not double-count an earlier one.
     func equalityComparisonsSinceDrain() -> Int {
@@ -427,12 +442,22 @@ final class ProbeRunner: ObservableObject {
     private let logger = Logger(subsystem: "OmniKit.onchange-probe", category: "reference")
     private var recorded: [ScenarioKind: [StepRecord]] = [:]
     private var isComplete = false
+    #if OD_EMBEDDED
+    private let importsChecked = omniCheckImports()
+    #endif
 
     init() {
         probes = ProbeMatrix.plans.map { ScenarioProbe(kind: $0.kind) }
     }
 
     func run() async {
+        #if OD_EMBEDDED
+        precondition(importsChecked == 40)
+        precondition(ContentTransition.symbolEffect(AutomaticSymbolEffect.automatic) == .identity)
+        precondition(ContentTransition.symbolEffect(ReplaceSymbolEffect.upUp.wholeSymbol) == .opacity)
+        await StreamClient.main()
+        await GroupClient.main()
+        #endif
         await gate.waitForFrames(ProbeTiming.appearanceFrames)
         writeTrace()
 
@@ -451,7 +476,7 @@ final class ProbeRunner: ObservableObject {
     }
 
     private func record(step: PlannedStep, of probe: ScenarioProbe) {
-        let stepRecord = StepRecord(
+        var stepRecord = StepRecord(
             step: step.name,
             frames: ProbeTiming.framesPerStep,
             observations: probe.drainObservations(),
@@ -459,7 +484,27 @@ final class ProbeRunner: ObservableObject {
             equalityComparisons: probe.equalityComparisonsSinceDrain(),
             weakObjectAlive: probe.tracksObject ? probe.weakReference.value != nil : nil
         )
+        #if OD_COMPAT
+        stepRecord.zeroArgumentRenders = probe.zeroArgumentRenders
+        probe.zeroArgumentRenders.removeAll()
+        #endif
         recorded[probe.kind, default: []].append(stepRecord)
+    }
+
+    private var traceHost: TraceHost {
+        let version = ProcessInfo.processInfo.operatingSystemVersionString
+        let sdk = Bundle.main.infoDictionary?["DTSDKName"] as? String
+        #if OD_EMBEDDED
+        let visible = UIApplication.shared.connectedScenes.contains { scene in
+            guard let windowScene = scene as? UIWindowScene,
+                  windowScene.activationState == .foregroundActive else { return false }
+            return windowScene.windows.contains { $0.isKeyWindow && !$0.isHidden && $0.alpha > 0 }
+        }
+        return TraceHost(osVersion: version, sdk: sdk, processID: getpid(),
+                         importsChecked: importsChecked, activeKeyWindow: visible)
+        #else
+        return TraceHost(osVersion: version, sdk: sdk)
+        #endif
     }
 
     private func writeTrace() {
@@ -467,10 +512,7 @@ final class ProbeRunner: ObservableObject {
             schemaVersion: TraceSchema.version,
             matrixVersion: TraceSchema.matrixVersion,
             reference: probeImplementation,
-            host: TraceHost(
-                osVersion: ProcessInfo.processInfo.operatingSystemVersionString,
-                sdk: Bundle.main.infoDictionary?["DTSDKName"] as? String
-            ),
+            host: traceHost,
             scenarios: ProbeMatrix.plans.map { plan in
                 ScenarioRecord(
                     scenario: plan.kind.rawValue,
@@ -528,7 +570,9 @@ extension View {
     }
 }
 
-#if OD_PROVIDER
+#if OD_COMPAT
+private let probeImplementation = "OmniKit.onChange(overloads)"
+#elseif OD_PROVIDER
 private let probeImplementation = "ProbeProvider.probeChange"
 #elseif OD_FALLBACK
 private let probeImplementation = "OmniKit.TwoValueOnChange"
@@ -556,11 +600,17 @@ struct ScenarioRow: View {
 
     private var observed: some View {
         let captured = probe.value
-        return content(captured)
+        let changed = content(captured)
             .observedChange(of: captured, initial: probe.initial) { old, new in
                 probe.deliver(old: old, new: new)
             }
-            .id(probe.identity)
+        #if OD_COMPAT
+        return changed.onChange(of: captured, initial: probe.initial) {
+            probe.zeroArgumentRenders.append(probe.renders)
+        }.id(probe.identity)
+        #else
+        return changed.id(probe.identity)
+        #endif
     }
 
     /// The removal scenario observes an owned object; every other scenario

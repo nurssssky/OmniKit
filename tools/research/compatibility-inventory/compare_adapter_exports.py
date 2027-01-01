@@ -3,20 +3,14 @@
 import argparse
 import hashlib
 import json
-import re
 import subprocess
 from pathlib import Path
 
+from macho_imports import binding_text, llvm_tool, parse_bindings
+
 
 def parse_imports(text, library):
-    found = {}
-    pattern = re.compile(r"\s" + re.escape(library) + r"\s+(\S+)(.*)")
-    for line in text.splitlines():
-        match = pattern.search(line)
-        if match:
-            name, suffix = match.groups()
-            found[name] = found.get(name, True) and "weak_import" in suffix
-    return found
+    return parse_bindings(text, [library])[library]
 
 
 def main():
@@ -27,11 +21,12 @@ def main():
     parser.add_argument("--arch", default="arm64", help="Mach-O architecture (default: arm64)")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    binds = subprocess.check_output(["xcrun", "llvm-objdump", "--macho", "--arch=" + args.arch, "--bind", "--lazy-bind", "--weak-bind", str(args.macho)], text=True)
+    binds = binding_text(args.macho, args.arch)
     imports = parse_imports(binds, args.library)
     if not imports:
         parser.error("no imports from the selected library")
-    symbols = subprocess.check_output(["nm", "--arch=" + args.arch, "-gU", str(args.adapter)], text=True)
+    symbols = subprocess.check_output(
+        [*llvm_tool("llvm-nm"), "--arch=" + args.arch, "-gU", str(args.adapter)], text=True)
     exports = {line.split()[-1] for line in symbols.splitlines() if line.split()}
     missing_strong = sorted(name for name, weak in imports.items() if not weak and name not in exports)
     missing_weak = sorted(name for name, weak in imports.items() if weak and name not in exports)

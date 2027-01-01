@@ -12,7 +12,7 @@ app=$(cd "$(dirname "$app")" && pwd)/$(basename "$app")
 
 # Fixed bundled scope: five SDK clients, their adapters, Symbols dependency.
 clients=(effects transition arrays stress combined)
-dylibs=(libOmniKitSwiftMetadata.dylib libOmniKitSwiftUI.dylib libOmniKitStaticArrays.dylib)
+dylibs=(libOmniKitSwiftMetadata.dylib libOmniKitResources.dylib libOmniKitSwiftUI.dylib libOmniKitStaticArrays.dylib)
 
 grep -Fxq 'PASS: effects client' "$reference"
 

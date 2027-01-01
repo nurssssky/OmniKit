@@ -30,16 +30,19 @@ link_test() {
 }
 link_test client.c context-lookup
 link_test OpaqueMetadata.c opaque-lookup
+link_test ../../../tests/swiftcore/test_coro_frame.c coroutine-frame
 
 # Fail at build time if a function under test disappears or changes provider.
 manifest="$here/../../../Tweaks/Compatibility/SwiftCore/Metadata/exports.txt"
 awk '/\(undefined\) external .* \(from libOmniKitSwiftMetadata\)/ {print $3}' \
     "$work/bindings" | sort -u > "$work/packaged"
 diff -u "$manifest" "$work/packaged"
-sed 's/2$//' "$manifest" > "$work/original"
+# The frame allocator uses malloc. Only the five lookup functions have
+# corresponding unversioned imports in SwiftCore.
+sed -n 's/2$//p' "$manifest" > "$work/original"
 awk '/\(undefined\) external .* \(from libswiftCore\)/ {print $3}' \
     "$work/bindings" | sort -u > "$work/native"
 diff -u "$work/original" "$work/native"
 mkdir -p "$destination"
-cp "$work/context-lookup" "$work/opaque-lookup" "$work/libOpaqueProbe.dylib" "$destination/"
-echo 'PASS: all five metadata pairs have separate system and packaged providers'
+cp "$work/context-lookup" "$work/opaque-lookup" "$work/coroutine-frame" "$work/libOpaqueProbe.dylib" "$destination/"
+echo 'PASS: five metadata pairs and the packaged frame allocator have the expected providers'

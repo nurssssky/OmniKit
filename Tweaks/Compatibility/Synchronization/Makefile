@@ -2,7 +2,8 @@ include $(THEOS)/makefiles/common.mk
 
 LIBRARY_NAME = libswiftSynchronization
 libswiftSynchronization_INSTALL_PATH = /Library/OmniKit
-libswiftSynchronization_LDFLAGS = -Wl,-install_name,/usr/lib/swift/libswiftSynchronization.dylib
+OMNIKIT_SWIFT_INSTALL_DIR ?= /usr/lib/swift
+libswiftSynchronization_LDFLAGS = -Wl,-install_name,$(OMNIKIT_SWIFT_INSTALL_DIR)/libswiftSynchronization.dylib
 
 OMNIKIT_SWIFT_VERSION_MAJOR := $(shell $(TARGET_SWIFTC) --version 2>/dev/null | sed -nE '1s/.*version ([0-9]+)\..*/\1/p')
 OMNIKIT_IOS_SDK_VERSION_MAJOR := $(firstword $(subst ., ,$(_THEOS_TARGET_SDK_VERSION)))

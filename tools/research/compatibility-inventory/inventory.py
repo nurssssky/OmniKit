@@ -3,9 +3,9 @@
 import argparse
 import hashlib
 import json
-import re
-import subprocess
 import frida
+
+from macho_imports import binding_text, parse_bindings
 
 LIBRARIES = {
     "Foundation": "/System/Library/Frameworks/Foundation.framework/Foundation",
@@ -16,20 +16,9 @@ LIBRARIES = {
 
 
 def imports(path):
-    output = subprocess.check_output(
-        ["xcrun", "llvm-objdump", "--macho", "--bind", "--lazy-bind", "--weak-bind", path],
-        text=True,
-    )
-    found = {name: {} for name in LIBRARIES}
-    for line in output.splitlines():
-        match = re.search(r"\s(Foundation|UIKit|SwiftUI|libswiftCore)\s+(\S+)(.*)", line)
-        if not match:
-            continue
-        library, symbol, suffix = match.groups()
-        symbol = symbol.removeprefix("_")
-        weak = "weak_import" in suffix
-        found[library][symbol] = found[library].get(symbol, True) and weak
-    return found
+    bindings = parse_bindings(binding_text(path), LIBRARIES)
+    return {lib: {name.removeprefix("_"): weak for name, weak in names.items()}
+            for lib, names in bindings.items()}
 
 
 def main():

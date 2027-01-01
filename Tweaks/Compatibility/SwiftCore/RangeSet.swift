@@ -1,0 +1,204 @@
+// Pure Swift 5.8 implementation of resilient `Swift.RangeSet<Bound>` and
+// `Swift.RangeSet<Bound>.Ranges` matching the iOS 18+ stdlib ABI entry points
+// imported by Claude.
+
+public struct RangeSet<Bound: Comparable> {
+    @usableFromInline
+    internal var _ranges: Ranges
+
+    public var ranges: Ranges { _ranges }
+
+    public init() {
+        self._ranges = Ranges()
+    }
+
+    public init(_ range: Range<Bound>) {
+        self._ranges = range.isEmpty ? Ranges() : Ranges(_range: range)
+    }
+
+    public init<S: Sequence>(_ ranges: S) where S.Element == Range<Bound> {
+        self._ranges = Ranges(_unorderedRanges: Array(ranges))
+    }
+
+    @usableFromInline
+    internal init(_ranges: Ranges) {
+        self._ranges = _ranges
+    }
+
+    public var isEmpty: Bool {
+        _ranges._storage.isEmpty
+    }
+
+    public func contains(_ value: Bound) -> Bool {
+        _ranges._contains(value)
+    }
+
+    public mutating func insert(contentsOf range: Range<Bound>) {
+        if range.isEmpty { return }
+        _ranges._insert(contentsOf: range)
+    }
+
+    public mutating func remove(contentsOf range: Range<Bound>) {
+        if range.isEmpty { return }
+        _ranges._remove(contentsOf: range)
+    }
+
+    public mutating func formUnion(_ other: __owned RangeSet<Bound>) {
+        for range in other._ranges._storage {
+            _ranges._insert(contentsOf: range)
+        }
+    }
+
+    public __consuming func subtracting(_ other: RangeSet<Bound>) -> RangeSet<Bound> {
+        var copy = self
+        for range in other._ranges._storage {
+            copy._ranges._remove(contentsOf: range)
+        }
+        return copy
+    }
+
+    public func isSubset(of other: RangeSet<Bound>) -> Bool {
+        var otherIndex = 0
+        let otherStorage = other._ranges._storage
+        for range in _ranges._storage {
+            while otherIndex < otherStorage.count && otherStorage[otherIndex].upperBound < range.upperBound {
+                otherIndex += 1
+            }
+            guard otherIndex < otherStorage.count,
+                  otherStorage[otherIndex].lowerBound <= range.lowerBound,
+                  range.upperBound <= otherStorage[otherIndex].upperBound else {
+                return false
+            }
+        }
+        return true
+    }
+
+    public struct Ranges {
+        @usableFromInline
+        internal var _storage: ContiguousArray<Range<Bound>>
+
+        @usableFromInline
+        internal init() {
+            self._storage = []
+        }
+
+        @usableFromInline
+        internal init(_range: Range<Bound>) {
+            self._storage = _range.isEmpty ? [] : [_range]
+        }
+
+        @usableFromInline
+        internal init(_ranges: [Range<Bound>]) {
+            self._storage = ContiguousArray(_ranges)
+        }
+
+        @usableFromInline
+        internal init(_unorderedRanges: [Range<Bound>]) {
+            self._storage = []
+            for range in _unorderedRanges where !range.isEmpty {
+                _insert(contentsOf: range)
+            }
+        }
+
+        @usableFromInline
+        internal func _contains(_ bound: Bound) -> Bool {
+            var low = 0
+            var high = _storage.count
+            while low < high {
+                let mid = low + (high - low) / 2
+                let current = _storage[mid]
+                if bound < current.lowerBound {
+                    high = mid
+                } else if bound >= current.upperBound {
+                    low = mid + 1
+                } else {
+                    return true
+                }
+            }
+            return false
+        }
+
+        @usableFromInline
+        internal func _indicesOfRange(_ range: Range<Bound>, includeAdjacent: Bool = true) -> Range<Int> {
+            var start = 0
+            while start < _storage.count {
+                let candidate = _storage[start]
+                if includeAdjacent ? candidate.upperBound < range.lowerBound : candidate.upperBound <= range.lowerBound {
+                    start += 1
+                } else {
+                    break
+                }
+            }
+            var end = start
+            while end < _storage.count {
+                let candidate = _storage[end]
+                if includeAdjacent ? candidate.lowerBound <= range.upperBound : candidate.lowerBound < range.upperBound {
+                    end += 1
+                } else {
+                    break
+                }
+            }
+            return start..<end
+        }
+
+        @usableFromInline
+        @discardableResult
+        internal mutating func _insert(contentsOf range: Range<Bound>) -> Bool {
+            guard !range.isEmpty else { return false }
+            let overlap = _indicesOfRange(range, includeAdjacent: true)
+            if overlap.isEmpty {
+                _storage.insert(range, at: overlap.lowerBound)
+                return true
+            }
+            let first = _storage[overlap.lowerBound]
+            let last = _storage[overlap.upperBound - 1]
+            let mergedLower = Swift.min(first.lowerBound, range.lowerBound)
+            let mergedUpper = Swift.max(last.upperBound, range.upperBound)
+            if overlap.count == 1 && first.lowerBound == mergedLower && first.upperBound == mergedUpper {
+                return false
+            }
+            _storage.replaceSubrange(overlap, with: CollectionOfOne(mergedLower..<mergedUpper))
+            return true
+        }
+
+        @usableFromInline
+        internal mutating func _remove(contentsOf range: Range<Bound>) {
+            guard !range.isEmpty else { return }
+            let overlap = _indicesOfRange(range, includeAdjacent: false)
+            guard !overlap.isEmpty else { return }
+            var replacement: [Range<Bound>] = []
+            let first = _storage[overlap.lowerBound]
+            if first.lowerBound < range.lowerBound {
+                replacement.append(first.lowerBound..<range.lowerBound)
+            }
+            let last = _storage[overlap.upperBound - 1]
+            if range.upperBound < last.upperBound {
+                replacement.append(range.upperBound..<last.upperBound)
+            }
+            _storage.replaceSubrange(overlap, with: replacement)
+        }
+    }
+}
+
+extension RangeSet.Ranges: Sequence {
+    public typealias Element = Range<Bound>
+    public typealias Iterator = IndexingIterator<RangeSet<Bound>.Ranges>
+}
+
+extension RangeSet.Ranges: Collection {
+    public typealias Index = Int
+    public typealias Indices = Range<Int>
+    public typealias SubSequence = Slice<RangeSet<Bound>.Ranges>
+
+    public var startIndex: Int { 0 }
+    public var endIndex: Int { _storage.count }
+    public var count: Int { _storage.count }
+
+    public subscript(i: Int) -> Range<Bound> {
+        _storage[i]
+    }
+}
+
+extension RangeSet.Ranges: RandomAccessCollection {}
+extension RangeSet.Ranges: Equatable {}
+extension RangeSet: Equatable {}

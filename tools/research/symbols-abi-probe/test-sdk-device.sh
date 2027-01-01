@@ -46,7 +46,7 @@ if [[ $prebuilt ]]; then
     # Stage only our fixed test clients and their dependencies.
     mkdir -p "$work/stage/Symbols.framework"
     names=(effects transition)
-    libs=(libOmniKitSwiftMetadata.dylib libOmniKitSwiftUI.dylib)
+    libs=(libOmniKitSwiftMetadata.dylib libOmniKitResources.dylib libOmniKitSwiftUI.dylib)
     if (( ${#options[@]} )); then
         names+=(combined)
         libs+=(libOmniKitStaticArrays.dylib)
@@ -105,6 +105,8 @@ else
     run_checked ./opaque-lookup | tee "$work/opaque"
     grep -Fxq 'PASS: opaque and protocol lookups keep their native and packaged providers' "$work/opaque"
     grep -Fxq 'PASS: opaque metadata and state match' "$work/opaque"
+    run_checked ./coroutine-frame | tee "$work/frame"
+    grep -Fxq 'CORO_FRAME_ALLOC_PASS size0=ok size40=ok' "$work/frame"
 fi
 run_checked "DYLD_FRAMEWORK_PATH=$remote ./effects" > "$work/observed"
 diff -u "$clients/native.txt" "$work/observed"

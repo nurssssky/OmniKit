@@ -48,7 +48,7 @@ private func metadata<V: View>(_ view: V) -> Any.Type { V.self }
     }
 }
 SWIFT
-compile -module-name ProbeProvider -enable-library-evolution -whole-module-optimization -emit-module -emit-object "$here/TwoValueOnChange.swift" Provider.swift -o Provider.o
+compile -module-name ProbeProvider -enable-library-evolution -whole-module-optimization -emit-module -emit-object "$here/../../../Tweaks/Compatibility/SwiftUI/OnChange.swift" Provider.swift -o Provider.o
 compile -I . -emit-object Client.swift -o Client.o
 "${NM:-nm}" -u Client.o > imports
 "${NM:-nm}" -g Provider.o > exports

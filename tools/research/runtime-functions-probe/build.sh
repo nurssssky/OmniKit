@@ -17,8 +17,9 @@ done
 work=$(mktemp -d)
 trap 'rm -r "$work"' EXIT
 
+runtime_c="$here/../../../Tweaks/Compatibility/SwiftCore/Metadata/RuntimeFunctions.c"
 "$toolchain/bin/clang" -target arm64-apple-ios16.0 -isysroot "$sdk" \
-    -O2 -fPIC -Wall -Wextra -Werror -c "$here/runtime.c" -o "$work/runtime.o"
+    -O2 -fPIC -Wall -Wextra -Werror -c "$runtime_c" -o "$work/runtime.o"
 
 name=libOmniKitRuntimeFunctions.dylib
 "$toolchain/bin/ld64.lld" -dylib -arch arm64 -platform_version ios 16.0 16.5 \

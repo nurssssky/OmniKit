@@ -77,11 +77,6 @@ public protocol PresentationSizing {
     func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext) -> ProposedViewSize
 }
 
-public protocol ContainerValueKey {
-    associatedtype Value
-    static var defaultValue: Self.Value { get }
-}
-
 public protocol TransactionKey {
     associatedtype Value
     static var defaultValue: Self.Value { get }

@@ -5,7 +5,8 @@ Reads the recorded surveys in docs/research/ and the current adapter
 export lists, and writes docs/research/claude-requirements.json.
 
 Evidence stages:
-  missing_image   required library absent from iOS 16
+  missing_image   absent image, with strong and weak requirements distinguished
+  implemented     name in an adapter manifest, independent of runtime binding
   missing_strong  strong symbol with no iOS 16 provider
   binding_target  symbol exists but the import is bound to another library
   unclassified    candidate only; availability not established on device
@@ -25,6 +26,10 @@ RESEARCH = ROOT / "docs" / "research"
 ADAPTERS = {
     "SwiftCore.Metadata": "Tweaks/Compatibility/SwiftCore/Metadata/exports.txt",
     "SwiftCore.StaticArrays": "Tweaks/Compatibility/SwiftCore/exports.txt",
+    "SwiftCore.Extras": "Tweaks/Compatibility/SwiftCore/core-exports.txt",
+    "Foundation": "Tweaks/Compatibility/Foundation/exports.txt",
+    "UIKit": "Tweaks/Compatibility/UIKit/exports.txt",
+    "SwiftUI": "Tweaks/Compatibility/SwiftUI/exports.txt",
 }
 
 # Research candidates that already implement a required symbol in a probe
@@ -193,22 +198,35 @@ def family(library, symbol):
     for prefix, markers, name in FAMILY_RULES.get(library, ()):
         if symbol.startswith(prefix) and all(marker in symbol for marker in markers):
             return name
-    if symbol.startswith(LIBRARY_PREFIXES.get(library, "")):
+    if library in LIBRARY_PREFIXES and symbol.startswith(LIBRARY_PREFIXES[library]):
         return FAMILY_DEFAULTS[library]
-    if library == "libswiftCore" and symbol.startswith("swift_"):
-        return library
     return library
 
 
-# Packaged install names for absent images.
+# File names in the experimental package, independent of install name.
 IMAGE_ADAPTERS = {
     "/System/Library/Frameworks/Symbols.framework/Symbols": "libOmniKitSymbols.dylib",
-    "/usr/lib/swift/libswiftObservation.dylib": "libOmniKitObservation.dylib",
-    "/usr/lib/swift/libswiftSynchronization.dylib": "libOmniKitSynchronization.dylib",
+    "/usr/lib/swift/libswiftObservation.dylib": "libswiftObservation.dylib",
+    "/usr/lib/swift/libswiftSynchronization.dylib": "libswiftSynchronization.dylib",
     "/usr/lib/swift/libswift_errno.dylib": "libswift_errno.dylib",
     "/usr/lib/swift/libswift_signal.dylib": "libswift_signal.dylib",
     "/usr/lib/swift/libswift_stdio.dylib": "libswift_stdio.dylib",
 }
+
+
+def missing_image(dependency):
+    """Only flags shared by every referring image apply to the bundle."""
+    references = dependency["referenced_by"]
+    if not references:
+        raise ValueError(f'No referring images for {dependency["path"]}')
+    common = set.intersection(*(set(ref["attributes"]) for ref in references))
+    path = dependency["path"]
+    return {
+        "path": path,
+        "requirement": "weak" if "weak-link" in common else "strong",
+        "attributes": sorted(common),
+        "adapters": [IMAGE_ADAPTERS[path]] if path in IMAGE_ADAPTERS else [],
+    }
 
 
 def load(path):
@@ -222,7 +240,7 @@ def adapter_exports():
         if not path.exists():
             continue
         names = {
-            line.strip().lstrip("_")
+            line.strip().removeprefix("_")
             for line in path.read_text().splitlines()
             if line.strip() and not line.startswith("#")
         }
@@ -231,8 +249,9 @@ def adapter_exports():
 
 
 def owner(symbol, exports):
-    bare = symbol.lstrip("_")
-    return sorted(name for name, names in exports.items() if bare in names)
+    # Surveys already use dyld lookup names. Any leading underscore left in
+    # the survey is part of the name, e.g. a C runtime helper named _foo.
+    return sorted(name for name, names in exports.items() if symbol in names)
 
 
 def sdk_stub_names(sdk: Path, relative: str):
@@ -255,7 +274,7 @@ def sdk_overlay_stages(requirements, sdk: Path):
     for entry in requirements:
         if entry["library"] != "UIKit" or entry["stage"] != "unclassified":
             continue
-        name = "_" + entry["symbol"].lstrip("_")
+        name = "_" + entry["symbol"]
         if name in overlay:
             entry["stage"] = "binding_target"
             entry["provider_hint"] = "libswiftUIKit.dylib"
@@ -297,15 +316,11 @@ def main():
                         "adapters": [],
                     })
                     continue
-                exact = symbol.lstrip("_")
-                stage = "binding_target" if any(
-                    exact in names for names in exports.values()) and not owners else (
-                        "implemented" if owners else "unclassified")
                 requirements.append({
                     "library": library,
                     "symbol": symbol,
                     "requirement": kind,
-                    "stage": stage,
+                    "stage": "implemented" if owners else "unclassified",
                     "family": family(library, symbol),
                     "adapters": owners,
                 })
@@ -316,12 +331,7 @@ def main():
     for dependency in paths["dependencies"]:
         if dependency.get("shared_cache") or dependency.get("accessible"):
             continue
-        missing_images.append({
-            "path": dependency["path"],
-            "attributes": dependency.get("attributes", []),
-            "adapters": [IMAGE_ADAPTERS[dependency["path"]]]
-            if dependency["path"] in IMAGE_ADAPTERS else [],
-        })
+        missing_images.append(missing_image(dependency))
 
     document = {
         "schema_version": 1,
@@ -334,7 +344,7 @@ def main():
         },
         "source_surveys": [
             "claude-ios16-imports-2026-12-06.json",
-            "claude-ios16-paths-2026-12-05.json",
+            "claude-ios16-paths.json",
             "claude-bundle-inventory.json",
         ],
         "missing_images": missing_images,
@@ -362,6 +372,9 @@ def main():
         stages = summary["stages"]
         stages[entry["stage"]] = stages.get(entry["stage"], 0) + 1
     counts["missing_images"] = len(missing_images)
+    for kind in ("strong", "weak"):
+        counts[f"missing_images:{kind}"] = sum(
+            image["requirement"] == kind for image in missing_images)
 
     Path(args.output).write_text(json.dumps(document, indent=2) + "\n")
     print(json.dumps(counts, indent=2, sort_keys=True))

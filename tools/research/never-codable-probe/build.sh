@@ -34,7 +34,7 @@ compile -compile-module-from-interface "$work/Swift.swiftinterface" -parse-stdli
 compile -parse-stdlib -parse-as-library -disable-objc-attr-requires-foundation-module \
     -enable-objc-interop -enable-library-evolution -swift-version 5 -O \
     -module-name Swift \
-    -primary-file "$here/figure.swift" "$work/Swift.swiftmodule" \
+    -primary-file "$here/../../../Tweaks/Compatibility/SwiftCore/NeverCodable.swift" "$work/Swift.swiftmodule" \
     -c -o "$work/figure.o"
 
 # The six Never symbols come out of this compilation with ordinary external

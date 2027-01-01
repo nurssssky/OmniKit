@@ -13,9 +13,10 @@ This directory builds the carrier two ways:
 - `build-combined.sh` (current, device-installed): a real body for every
   symbol Claude actually calls — the `String._validate` body, the 12 Array
   AnyObject specializations, the Never witness tables, the static array
-  storage class, the 5 metadata entry points and the 2 runtime functions.
-  The remaining 14 carrier exports (RangeSet, UTF8Span,
-  `_swift_coroFrameAlloc`, `_swift_runtimeSupportsNoncopyableTypes`) keep
+  storage class, the 5 metadata entry points, the 2 runtime functions and the
+  coroutine frame allocator.
+  The remaining carrier exports (RangeSet, UTF8Span,
+  `_swift_runtimeSupportsNoncopyableTypes`) keep
   their zero stub.
 - `build.sh` (earlier build): only `String._validate` is real; the other 40
   exports stay zero stubs. Keep it for the `_validate`-only comparison.
@@ -24,12 +25,13 @@ This directory builds the carrier two ways:
 
 | Symbol(s) | Body | Source |
 | --- | --- | --- |
-| `_$sSS9_validate_...` | Swift 5.8 `String._validate` | `StringValidate.swift` |
-| 12 `..._Ts5` Array AnyObject | Swift 5.8 specializations | `tools/research/array-specialization-58/specializations.swift` |
-| `_$ss5NeverOSEsWP`, `_$ss5NeverOSesWP` | `Never: Codable` witnesses | `tools/research/never-codable-probe/figure.swift` |
+| `_$sSS9_validate_...` | Swift 5.8 `String._validate` | `Tweaks/Compatibility/SwiftCore/StringValidate.swift` |
+| 12 `..._Ts5` Array AnyObject | Swift 5.8 specializations | `Tweaks/Compatibility/SwiftCore/ArrayAnyObjectSpecializations.swift` |
+| `_$ss5NeverOSEsWP`, `_$ss5NeverOSesWP` | `Never: Codable` witnesses | `Tweaks/Compatibility/SwiftCore/NeverCodable.swift` |
 | `_$ss20__StaticArrayStorageCN` | Swift 5.8 storage class | `Tweaks/Compatibility/SwiftCore/StaticArrayStorage.swift` |
+| `swift_coroFrameAlloc` | Heap allocation with a one-byte minimum | `CoroutineFrame.c` |
 | 5 metadata entry points | C forwards | `Tweaks/Compatibility/SwiftCore/Metadata/SwiftMetadata.c` |
-| `swift_willThrowTypedImpl`, `swift_getExtendedFunctionTypeMetadata` | C forwards | `tools/research/runtime-functions-probe/runtime.c` |
+| `swift_willThrowTypedImpl`, `swift_getExtendedFunctionTypeMetadata` | C forwards | `Tweaks/Compatibility/SwiftCore/Metadata/RuntimeFunctions.c` |
 
 ```sh
 ./build-combined.sh [--push]
@@ -177,7 +179,7 @@ calls is `swift_conformsToProtocol2`, and that is the next thing to implement
 (or to avoid). The distinct-slot build is the way to disambiguate any shared
 zero slot.
 
-## Limits
+## Limits of the earlier build
 
 - arm64, iOS 16 only, this Claude build (1.261204.19) and the iOS 16.7.16
   libswiftCore only.

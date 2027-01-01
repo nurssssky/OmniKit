@@ -188,3 +188,13 @@ path was silently truncated (`/var/jb/tmp/np/liblibDispatchc.dylib` became
 `...liblibDispatchc.d`, so dyld could not load the carrier). The PATHPAIRS and
 ORDINALPATCHES copies now use `strdup` (the ordinal list stays well within
 any cap, and neither token parser needs the fixed cap).
+
+## Launch lifecycle observation
+
+`LaunchLifecycle.m` is an optional arm64 diagnostic library built with ARC,
+blocks, UIKit, CoreGraphics and Foundation. By default it only observes.
+It counts foreground scenes and visible key windows with attached root views
+after two seconds and on scene activation. These counts cannot establish
+that input works. Compiling with `-DOMNIKIT_REQUEST_TEST_SCENE=1` also
+requests a scene for Claude if launch finishes in the background without
+connected scenes. It logs the error domain and code when UIKit declines. See the [device results](../../../docs/research/device/claude-background-launch-2026-12-31.md).

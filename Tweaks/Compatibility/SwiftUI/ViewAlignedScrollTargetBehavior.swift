@@ -1,0 +1,70 @@
+import SwiftUI
+
+public struct ViewAlignedScrollTargetBehavior: ScrollTargetBehavior {
+    public struct LimitBehavior: Equatable, Sendable {
+        private let rawValue: Int
+
+        public static var automatic: Self { Self(rawValue: 0) }
+        public static var always: Self { Self(rawValue: 1) }
+        public static var never: Self { Self(rawValue: 2) }
+        public static var alwaysByOne: Self { Self(rawValue: 3) }
+        public static var alwaysByFew: Self { Self(rawValue: 4) }
+
+        fileprivate func limit(in environment: EnvironmentValues) -> Int? {
+            if self == .never { return nil }
+            if self == .automatic && environment.horizontalSizeClass != .compact { return nil }
+            return self == .alwaysByOne ? 1 : 3
+        }
+    }
+
+    private let limitBehavior: LimitBehavior
+    private let anchor: UnitPoint?
+
+    public init(limitBehavior: LimitBehavior = .automatic) {
+        self.init(limitBehavior: limitBehavior, anchor: nil)
+    }
+
+    public init(limitBehavior: LimitBehavior, anchor: UnitPoint?) {
+        self.limitBehavior = limitBehavior
+        self.anchor = anchor
+    }
+
+    public init(anchor: UnitPoint?) {
+        self.init(limitBehavior: .automatic, anchor: anchor)
+    }
+
+    public func properties(context: PropertiesContext) -> Properties {
+        var result = Properties()
+        result.limitsScrolls = limitBehavior.limit(in: context.environment) != nil
+        return result
+    }
+
+    public func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
+        guard !context.targets.isEmpty else { return }
+        let limit = limitBehavior.limit(in: context.environment)
+        let alignment = anchor ?? target.anchor ?? .topLeading
+        let rtl = context.layoutDirection == .rightToLeft
+        let x = rtl ? 1 - alignment.x : alignment.x
+        let y = alignment.y
+        let original = context.originalTarget.rect
+        let size = context.containerSize
+        if context.axes.contains(.horizontal) {
+            let origins = context.targets.map { $0.minX + ($0.width - size.width) * x }
+            target.rect.origin.x = snapped(target.rect.minX, from: original.minX, origins: origins, limit: limit)
+        }
+        if context.axes.contains(.vertical) {
+            let origins = context.targets.map { $0.minY + ($0.height - size.height) * y }
+            target.rect.origin.y = snapped(target.rect.minY, from: original.minY, origins: origins, limit: limit)
+        }
+    }
+
+    private func snapped(_ proposed: CGFloat, from original: CGFloat, origins: [CGFloat], limit: Int?) -> CGFloat {
+        let positions = Set(origins.filter(\.isFinite)).sorted()
+        func closest(to point: CGFloat) -> Int? {
+            positions.indices.min { abs(positions[$0] - point) < abs(positions[$1] - point) }
+        }
+        guard let index = closest(to: proposed) else { return proposed }
+        guard let limit, let start = closest(to: original) else { return positions[index] }
+        return positions[max(start - limit, min(start + limit, index))]
+    }
+}

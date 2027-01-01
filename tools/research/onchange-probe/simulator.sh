@@ -9,7 +9,7 @@ case "$mode" in
     native) ;;
     fallback)
         minimum=16.0
-        flags=(-D OD_FALLBACK "$here/TwoValueOnChange.swift")
+        flags=(-D OD_FALLBACK "$here/../../../Tweaks/Compatibility/SwiftUI/OnChange.swift")
         ;;
     provider)
         minimum=16.0
@@ -31,7 +31,7 @@ if [[ $mode == provider ]]; then
         -parse-as-library -enable-library-evolution -emit-library -emit-module \
         -module-name ProbeProvider -emit-module-path "$work/ProbeProvider.swiftmodule" \
         -Xlinker -install_name -Xlinker @rpath/libProbeProvider.dylib \
-        "$here/Provider.swift" "$here/TwoValueOnChange.swift" -o "$lib"
+        "$here/Provider.swift" "$here/../../../Tweaks/Compatibility/SwiftUI/OnChange.swift" -o "$lib"
     codesign -f -s - "$lib"
     flags+=(-I "$work" "$lib" -Xlinker -rpath -Xlinker @executable_path/Frameworks)
 fi

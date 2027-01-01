@@ -1,10 +1,22 @@
 import contextlib
 import io
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import ModuleType
 from unittest.mock import MagicMock, patch
+
+try:
+    import frida  # noqa: F401
+except ModuleNotFoundError:
+    _fake_frida = ModuleType("frida")
+    _fake_frida.RPCException = type("RPCException", (Exception,), {})
+    _fake_frida.get_device_manager = MagicMock()
+    sys.modules["frida"] = _fake_frida
+
 import inventory
 
 
@@ -17,15 +29,15 @@ __DATA_CONST __got 0x110 bind ptr 0 Foundation _$s10FoundationWeak (weak_import)
 __DATA_CONST __got 0x118 bind ptr 0 UIKit _OBJC_CLASS_$_UIView
 __DATA_CONST __got 0x120 bind ptr 0 OtherLibrary _ignored
 """
-        with patch.object(inventory.subprocess, "check_output", return_value=output):
+        with patch.object(subprocess, "check_output", return_value=output):
             result = inventory.imports("/fixture")
         self.assertEqual(result["Foundation"], {"$s10FoundationStrong": False, "$s10FoundationWeak": True})
         self.assertEqual(result["UIKit"], {"OBJC_CLASS_$_UIView": False})
         self.assertEqual(result["SwiftUI"], {})
 
     def test_objdump_failure_is_not_reported_as_an_empty_inventory(self):
-        with patch.object(inventory.subprocess, "check_output", side_effect=inventory.subprocess.CalledProcessError(1, "objdump")):
-            with self.assertRaises(inventory.subprocess.CalledProcessError):
+        with patch.object(subprocess, "check_output", side_effect=subprocess.CalledProcessError(1, "objdump")):
+            with self.assertRaises(subprocess.CalledProcessError):
                 inventory.imports("/fixture")
 
     def test_global_match_does_not_hide_unresolved_library_binding(self):

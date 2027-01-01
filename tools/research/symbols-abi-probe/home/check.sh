@@ -10,7 +10,7 @@ reference=$(cd "$(dirname "$reference")" && pwd)/$(basename "$reference")
 app=$(cd "$app" && pwd)
 
 clients=(effects transition arrays stress combined)
-dylibs=(libOmniKitSwiftMetadata.dylib libOmniKitSwiftUI.dylib libOmniKitStaticArrays.dylib)
+dylibs=(libOmniKitSwiftMetadata.dylib libOmniKitResources.dylib libOmniKitSwiftUI.dylib libOmniKitStaticArrays.dylib)
 
 # Full stage only: every bundled file must exist in the stage and the bundle.
 for file in "${clients[@]}" "${dylibs[@]}" Symbols.framework/Symbols; do

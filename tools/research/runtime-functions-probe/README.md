@@ -20,7 +20,7 @@ imports to `libOmniKitRuntimeFunctions.dylib` and passes all four checks.
 
 ## Source layout
 
-- `runtime.c` — the two entry points.
+- `Tweaks/Compatibility/SwiftCore/Metadata/RuntimeFunctions.c` — the two entry points (moved out of this probe directory into the owning metadata module).
 - `build.sh` — compiles with the Theos Linux toolchain (`clang`, `ld64.lld`,
   `ldid`) and links `libOmniKitRuntimeFunctions.dylib` against the SDK's
   `libswiftCore.tbd`. It asserts the dylib exports exactly the two new names.

@@ -3,8 +3,16 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 from unittest.mock import MagicMock, patch
+
+try:
+    import frida  # noqa: F401
+except ModuleNotFoundError:
+    _fake_frida = ModuleType("frida")
+    _fake_frida.RPCException = type("RPCException", (Exception,), {})
+    _fake_frida.get_device_manager = MagicMock()
+    sys.modules["frida"] = _fake_frida
 
 import check_bundle_paths
 

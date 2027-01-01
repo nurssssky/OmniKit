@@ -11,12 +11,13 @@ cleanup() {
 }
 trap cleanup EXIT HUP INT TERM
 ssh -o BatchMode=yes "$host" "chmod 755 '$remote'"
-xcrun clang -target arm64-apple-ios15.0 -isysroot "$sdk" -c "$here/IDNA.c" -o "$output/IDNA.o"
+foundation_dir="$here/../../../Tweaks/Compatibility/Foundation"
+xcrun clang -target arm64-apple-ios15.0 -isysroot "$sdk" -c "$foundation_dir/IDNA.c" -o "$output/IDNA.o"
 for fixture in differential edge; do
     cp "$here/$fixture.swift" "$output/main.swift"
     xcrun swiftc -O "$output/main.swift" -o "$output/reference"
     "$output/reference" > "$output/reference.tsv"
-    xcrun swiftc -O -package-name OmniKitURL -target arm64-apple-ios15.0 -sdk "$sdk" "$here/URLParser.swift" "$output/main.swift" "$output/IDNA.o" -Xlinker -licucore -o "$output/device"
+    xcrun swiftc -O -package-name OmniKitURL -target arm64-apple-ios15.0 -sdk "$sdk" "$foundation_dir/URLParser.swift" "$output/main.swift" "$output/IDNA.o" -Xlinker -licucore -o "$output/device"
     ldid -S "$output/device"
     scp -O -q "$output/device" "$host:$remote/device"
     ssh -o BatchMode=yes "$host" "chmod 755 '$remote/device' && /var/jb/usr/bin/su mobile -c '$remote/device'" > "$output/device.tsv"

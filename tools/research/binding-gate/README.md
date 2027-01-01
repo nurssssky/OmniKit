@@ -87,3 +87,20 @@ RC=0
 So a single SwiftCore import can be served by the OmniKit provider while the
 rest of the system Core keeps serving. This is a post-link rewrite of our own
 client only; it is not a mechanism that a normal App Store binary accepts.
+
+## Claude 1.261204.19 binding control
+
+Run `python3 build_claude_client.py nm.txt /tmp/claude-control` with the
+arm64 `llvm-nm -m` listing. The generator accepts the expected counts of
+strong Swift imports for six libraries. Verify the input build separately.
+The output contains C address references and link-time stubs. It does not
+copy application code or invoke the referenced Swift functions.
+
+Build client.c for arm64 iOS 16, linking Symbols.tbd, libswift*.tbd and
+libSystem. For the two additional controls compile with `-DCHECK_STORAGE`
+and link the same object once with core.tbd and once with the experimental
+libOmniKitStaticArrays.dylib. Sign the three fixture executables. Only for
+these clients, preload the six installed adapters for Symbols, Observation,
+Synchronization, errno, stdio and signal. Include the static arrays library
+in both storage runs. Count the image names printed by dladdr. See the
+[device comparison](../../../docs/research/device/claude-background-launch-2026-12-31.md#springboard-and-direct-launch-comparison).

@@ -33,7 +33,7 @@ compile -compile-module-from-interface "$work/Swift.swiftinterface" -parse-stdli
 compile -parse-stdlib -parse-as-library -disable-objc-attr-requires-foundation-module \
     -enable-objc-interop -enable-library-evolution -swift-version 5 -O \
     -module-name Swift \
-    -primary-file "$here/specializations.swift" "$work/Swift.swiftmodule" \
+    -primary-file "$here/../../../Tweaks/Compatibility/SwiftCore/ArrayAnyObjectSpecializations.swift" "$work/Swift.swiftmodule" \
     -c -o "$work/specializations.o"
 
 # Swift 5.8 marks some @_silgen_name definitions with private extern linkage,

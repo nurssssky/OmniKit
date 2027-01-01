@@ -1,0 +1,4 @@
+module OmniKitTraitBridge {
+    header "TraitBridge.h"
+    export *
+}

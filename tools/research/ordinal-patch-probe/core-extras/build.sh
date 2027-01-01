@@ -46,7 +46,7 @@ python3 "$layout" "$interface" > "$work/Swift.swiftinterface"
     -parse-stdlib -parse-as-library -disable-objc-attr-requires-foundation-module \
     -enable-objc-interop -enable-library-evolution -swift-version 5 -O \
     -module-name Swift \
-    -primary-file "$here/StringValidate.swift" "$work/Swift.swiftmodule" \
+    -primary-file "$here/../../../../Tweaks/Compatibility/SwiftCore/StringValidate.swift" "$work/Swift.swiftmodule" \
     -c -o "$work/StringValidate.o"
 
 # Swift 5.8 marks @_silgen_name definitions with private extern linkage; ld64

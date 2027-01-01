@@ -1,7 +1,10 @@
 # Experimental Swift metadata compatibility
 
 This arm64-only library forwards five newer runtime entry points to their
-corresponding iOS 16 Swift runtime functions. It is included only when
+corresponding iOS 16 Swift runtime functions, supplies `swift_coroFrameAlloc`
+via `malloc`, and implements `swift_getExtendedFunctionTypeMetadata` and
+`swift_willThrowTypedImpl` on top of the iOS 16 runtime entry points. It is
+included only when
 `OMNIKIT_EXPERIMENTAL_COMPAT_LIBRARIES=1` and the early-launch experiment
 is disabled. Clients must explicitly link it. It does not change the provider
 of imports already linked to system SwiftCore.

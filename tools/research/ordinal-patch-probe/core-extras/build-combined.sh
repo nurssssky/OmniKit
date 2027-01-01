@@ -12,9 +12,10 @@
 #   Never witness tables (2)  Swift 5.8 bodies   (never-codable-probe)
 #   __StaticArrayStorageCN    Swift 5.8 class    (StaticArrayStorage.swift)
 #   metadata 5 entry points   C forwards         (Tweaks/Compatibility/SwiftCore/Metadata/SwiftMetadata.c)
+#   swift_coroFrameAlloc      heap frame        (CoroutineFrame.c)
 #   runtime functions (2)     C forwards         (runtime-functions-probe/runtime.c)
 #
-# Everything else (RangeSet, UTF8Span, `_swift_coroFrameAlloc`,
+# Everything else (RangeSet, UTF8Span,
 # `_swift_runtimeSupportsNoncopyableTypes`) keeps its zero stub: Claude does
 # not call those yet.
 #
@@ -34,10 +35,12 @@ ldid="$HOME/.cache/omnikit-swift/linux/iphone/bin/ldid"
 interface="$sdk/usr/lib/swift/Swift.swiftmodule/arm64-apple-ios.swiftinterface"
 layout="$here/../../../../Tweaks/Compatibility/SwiftCore/swift58_layout.py"
 static_arrays="$here/../../../../Tweaks/Compatibility/SwiftCore/StaticArrayStorage.swift"
-array_spec="$here/../../array-specialization-58/specializations.swift"
-never_codable="$here/../../never-codable-probe/figure.swift"
+array_spec="$here/../../../../Tweaks/Compatibility/SwiftCore/ArrayAnyObjectSpecializations.swift"
+never_codable="$here/../../../../Tweaks/Compatibility/SwiftCore/NeverCodable.swift"
+string_validate="$here/../../../../Tweaks/Compatibility/SwiftCore/StringValidate.swift"
+localize_py="$here/../../../../Tweaks/Compatibility/SwiftCore/localize.py"
 swift_metadata_c="$here/../../../../Tweaks/Compatibility/SwiftCore/Metadata/SwiftMetadata.c"
-runtime_functions_c="$here/../../runtime-functions-probe/runtime.c"
+runtime_functions_c="$here/../../../../Tweaks/Compatibility/SwiftCore/Metadata/RuntimeFunctions.c"
 install_name="/var/jb/tmp/np/libCore.dylib"
 
 for tool in "$frontend" "$clang" "$ld64_lld" "$ldid"; do
@@ -65,7 +68,7 @@ compile -compile-module-from-interface "$work/Swift.swiftinterface" -parse-stdli
 compile -parse-stdlib -parse-as-library -disable-objc-attr-requires-foundation-module \
     -enable-objc-interop -enable-library-evolution -swift-version 5 -O \
     -enable-experimental-concise-pound-file -module-name Swift \
-    -primary-file "$here/StringValidate.swift" "$work/Swift.swiftmodule" \
+    -primary-file "$string_validate" "$work/Swift.swiftmodule" \
     -c -o "$work/StringValidate.o"
 compile -parse-stdlib -parse-as-library -disable-objc-attr-requires-foundation-module \
     -enable-objc-interop -enable-library-evolution -swift-version 5 -O \
@@ -87,6 +90,7 @@ compile -parse-stdlib -parse-as-library -disable-objc-attr-requires-foundation-m
 # `auto-carriers.py` wrote as zero aliases in `libCore-stubs.txt` that the
 # combined carrier now implements.
 real_exports=(
+    '_swift_coroFrameAlloc'
     '_$ss20__StaticArrayStorageCN'
     '_$ss5NeverOSEsWP'
     '_$ss5NeverOSesWP'
@@ -119,7 +123,7 @@ printf '%s\n' "${real_exports[@]}" > "$work/real.txt"
 # that collide when the four objects are linked into one dylib. Clear the
 # N_PEXT bit on the listed exports and make every other definition local.
 for obj in StringValidate specializations figure storage; do
-    python3 "$here/localize.py" "$work/$obj.o" "$work/real.txt"
+    python3 "$localize_py" "$work/$obj.o" "$work/real.txt"
 done
 
 # The zero stubs that remain: every name in libCore-stubs.txt that does not
@@ -141,6 +145,8 @@ grep -v -F -x -f "$work/real.txt" "$here/libCore-stubs.txt" > "$work/stubs.txt"
     -Wall -Wextra -Werror -c "$swift_metadata_c" -o "$work/SwiftMetadata.o"
 "$clang" -target arm64-apple-ios16.0 -isysroot "$sdk" -O2 -fPIC \
     -Wall -Wextra -Werror -c "$runtime_functions_c" -o "$work/runtime.o"
+"$clang" -target arm64-apple-ios16.0 -isysroot "$sdk" -O2 -fPIC \
+    -Wall -Wextra -Werror -c "$here/../../../../Tweaks/Compatibility/SwiftCore/Metadata/CoroutineFrame.c" -o "$work/CoroutineFrame.o"
 
 # The carrier's export set: the real bodies plus the remaining zero aliases
 # plus the shared zero slot.
@@ -149,7 +155,7 @@ grep -v -F -x -f "$work/real.txt" "$here/libCore-stubs.txt" > "$work/stubs.txt"
 # Link the carrier: the real bodies, the remaining zero aliases, and the shared
 # zero slot, re-exporting the 16.5 libswiftCore stub.
 "$ld64_lld" -arch arm64 -platform_version ios 16.0 16.5 -syslibroot "$sdk" \
-    "$work/libCore.o" "$work/SwiftMetadata.o" "$work/runtime.o" "$work/StringValidate.o" \
+    "$work/libCore.o" "$work/SwiftMetadata.o" "$work/runtime.o" "$work/CoroutineFrame.o" "$work/StringValidate.o" \
     "$work/specializations.o" "$work/figure.o" "$work/storage.o" -dylib \
     -install_name "$install_name" \
     -reexport_library "$sdk/usr/lib/swift/libswiftCore.tbd" \

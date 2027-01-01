@@ -1,5 +1,7 @@
 # Claude launch state
 
+Проверка 2026-12-31 — [SpringBoard запускает отдельный процесс, который завершается при загрузке Symbols](device/claude-background-launch-2026-12-31.md#springboard-and-direct-launch-comparison). Ниже сохранена история предыдущих сбоев.
+
 Перенесено из корневого `CONTINUE.md` для соблюдения `tests/repository/check_layout.py`.
 
 Состояние на 2026-12-21 (включая `6dee37f`, `f305450`, `f70716c`). Эксперимент:

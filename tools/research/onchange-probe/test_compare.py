@@ -3,10 +3,45 @@ from pathlib import Path
 import unittest
 from copy import deepcopy
 
-from compare import compare, FALLBACK, PROVIDER
+from compare import check_embedded, check_traces, compare, COMPAT, FALLBACK, PROVIDER
 
 
 class ComparisonTests(unittest.TestCase):
+    def compat_trace(self):
+        trace = json.loads(Path(__file__).with_name('apple-18.5.json').read_text())
+        trace['reference'] = COMPAT
+        for case in trace['scenarios']:
+            for step in case['steps']:
+                step['zeroArgumentRenders'] = [entry['render'] for entry in step['observations']]
+        return trace
+
+    def test_embedded_requires_the_foreground_run_and_all_imports(self):
+        trace = self.compat_trace()
+        host = dict(activeKeyWindow=True, importsChecked=40, processID=123,
+                    osVersion='Version 16.7.16 (Build 20H392)')
+        check_embedded(dict(trace, host=host), 123)
+        for field, invalid in (
+                ('activeKeyWindow', False), ('activeKeyWindow', 1),
+                ('importsChecked', 39), ('importsChecked', 40.0),
+                ('processID', 122), ('processID', 0), ('processID', True),
+                ('osVersion', '16.7.160'), ('osVersion', '116.7.16'), ('osVersion', None)):
+            with self.subTest(field=field, invalid=invalid), self.assertRaises(ValueError):
+                check_embedded(dict(trace, host={**host, field: invalid}), 123)
+        with self.assertRaises(ValueError):
+            check_embedded(trace)
+        with self.assertRaises(ValueError):
+            check_embedded(dict(trace, host=host, completed=False))
+
+    def test_both_overloads_deliver_in_the_same_render(self):
+        trace = self.compat_trace()
+        check_traces([(trace, COMPAT)])
+        for renders in ([], [999], [1, 1], None):
+            with self.subTest(renders=renders):
+                broken = deepcopy(trace)
+                broken['scenarios'][1]['steps'][0]['zeroArgumentRenders'] = renders
+                with self.assertRaisesRegex(ValueError, 'Zero-argument'):
+                    check_traces([(broken, COMPAT)])
+
     def test_separate_provider(self):
         native = json.loads(Path(__file__).with_name('apple-18.5.json').read_text())
         fallback = dict(native, reference=FALLBACK)
