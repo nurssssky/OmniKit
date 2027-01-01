@@ -75,3 +75,71 @@ a genuine native visibility acceptance run requires an ordinary owned UIKit
 app with an OS-supplied active UIWindowScene and real window visibility. Do not
 substitute detached markers or host-link results for those checks or for
 `test-packaged-device.sh` runtime acceptance.
+
+## Owned controlled trait callback filtering
+
+`TraitsFilterDifferential.swift` and `TraitComparatorMatrix.swift` are
+separate direct-source Swift fixtures. Each compiles the existing owning
+`Traits.swift` and `TraitRegistration.swift` and their existing bridge into
+its uniquely named owned executable module, with the real iOS 16.5 UIKit
+module imported implicitly. Neither links the UIKit/Resources package
+providers or invents a legacy SDK conformance. The host runner is deliberately
+separate from `test-host-link.sh` and `test-packaged-device.sh`:
+
+```sh
+THEOS=/path/to/theos bash tests/uikit/test-trait-registration-host.sh
+```
+
+An optional new or empty non-symlink output directory with an existing parent
+retains both unsigned executables and prints their SHA-256 values. Otherwise
+all temporary output is removed. This command never signs, installs, invokes
+an iOS executable, or contacts a device. Host PASS means only compile/link.
+
+The controlled diagnostics use a detached owned UIView subclass, actual
+public SDK `UITraitCollection` values, and an explicitly driven superclass
+`traitCollectionDidChange` callback. This is not automatic UIKit callback
+propagation and requires no window or scene. `TraitsFilterDifferential`
+accepts one of `keys`, `control`, `style`, `size`, `nil`, `sequence`. Its
+`control` mode exercises the public callback with no registrations; `style`
+and `size` isolate changed keys; `nil` checks suppression with no previous
+collection; `sequence` checks unchanged, either/both keys, callback identity,
+empty/mistyped interests and unregister. The diagnostic logs exact native
+raw values, collection identity, and dynamic equality availability during
+callback delivery. A 141-source native differential reproduced an unchanged
+size-class false positive with `Equatable` unavailable (even the same
+collection), then verified the typed built-in comparator correction.
+
+Run only in an ordinary authorized native environment; require the respective
+`OWNED_TRAIT_FILTER_DIFF_ENTRY mode=...` and
+`OWNED_TRAIT_FILTER_DIFF_PASS mode=...` as well as these substantive markers:
+
+```text
+UIKIT_TRAIT_DIAG_KEYS_PASS native=3 style+size=owned-subscript
+UIKIT_TRAIT_DIAG_CONTROL_PASS detached-super-callback=returned registration=none
+UIKIT_TRAIT_DIAG_STYLE_PASS style=1 size=0 context=controlled-detached
+UIKIT_TRAIT_DIAG_SIZE_PASS style=0 size=1 context=controlled-detached
+UIKIT_TRAIT_DIAG_NIL_PASS style=0 size=0 context=controlled-detached
+UIKIT_TRAIT_DIAG_SEQUENCE_PASS style=2 size=2 combined=4 unchanged=quiet unregister=quiet environment=typed previous=preserved context=controlled-detached
+```
+
+`TraitComparatorMatrix` has no arguments. It verifies all 11 known comparator
+branches, including stable active appearance on iOS, the adapter's own
+stored capture-state value and default Bool, and both custom Equatable and
+deliberately non-Equatable values. It requires its own entry/final markers
+`OWNED_TRAIT_COMPARATOR_MATRIX_ENTRY` and `OWNED_TRAIT_COMPARATOR_MATRIX_PASS`
+plus:
+
+```text
+UIKIT_TRAIT_COMPARATOR_MATRIX_PASS known=11 active-default=quiet customEquatable=filtered customOpaque=conservative context=controlled-detached
+```
+
+The 141-source native before/after matrix failed the baseline's stable case
+for both size classes, active appearance, legibility, contrast and the owned
+capture-state value, then passed all fixed-case checks. Only the deliberately
+non-Equatable custom value notified for unchanged collections, as intended.
+
+A wrapper exit or host success alone is not acceptance. These direct-source
+markers do not establish packaged-provider linkage, native scene propagation,
+window visibility or any of the original full packaged runtime acceptance
+markers. Separate layout-direction and token-lifetime checks in
+`UIKitClient.swift` remain unchanged.
