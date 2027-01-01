@@ -102,7 +102,10 @@ private struct RenderText<Renderer: TextRenderer>: ViewModifier, Animatable {
         .overlay {
             Canvas { [revision] context, _ in
                 guard revision <= render.revision, let layout = render.layout else { return }
-                context.translateBy(x: padding.leading, y: padding.top)
+                // Negative padding expands the leading/trailing edges in
+                // layout direction, while Canvas x is a physical drawing axis.
+                let leftPadding = context.environment.layoutDirection == .rightToLeft ? padding.trailing : padding.leading
+                context.translateBy(x: leftPadding, y: padding.top)
                 renderer.draw(layout: layout, in: &context)
             }
             .padding(inset)
