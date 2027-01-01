@@ -146,7 +146,7 @@ internal enum URLParserKind {
 internal protocol URLParserProtocol {
     static var kind: URLParserKind { get }
 
-    static func parse(urlString: String, encodingInvalidCharacters: Bool) -> URLParseInfo?
+    static func parse(urlString: String, encodingInvalidCharacters: Bool, allowEmptyScheme: Bool) -> URLParseInfo?
     static func validate(_ string: (some StringProtocol)?, component: URLComponents.Component) -> Bool
     static func validate(_ string: (some StringProtocol)?, component: URLComponents.Component, percentEncodingAllowed: Bool) -> Bool
 
@@ -405,9 +405,9 @@ internal struct RFC3986Parser: URLParserProtocol {
     }
 
     /// Fast path used during initial URL buffer parsing.
-    private static func validate(schemeBuffer: Slice<UnsafeBufferPointer<UInt8>>) -> Bool {
-        guard let first = schemeBuffer.first,
-              first >= UInt8(ascii: "A"),
+    private static func validate(schemeBuffer: Slice<UnsafeBufferPointer<UInt8>>, allowEmptyScheme: Bool) -> Bool {
+        guard let first = schemeBuffer.first else { return allowEmptyScheme }
+        guard first >= UInt8(ascii: "A"),
               validate(buffer: schemeBuffer, component: .scheme, percentEncodingAllowed: false) else {
             return false
         }
@@ -596,11 +596,11 @@ internal struct RFC3986Parser: URLParserProtocol {
 
     /// Parses a URL string into `URLParseInfo`, with the option to add (or skip) encoding of invalid characters.
     /// If `encodingInvalidCharacters` is `true`, this function handles encoding of invalid components.
-    static func parse(urlString: String, encodingInvalidCharacters: Bool) -> URLParseInfo? {
+    static func parse(urlString: String, encodingInvalidCharacters: Bool, allowEmptyScheme: Bool = false) -> URLParseInfo? {
         #if os(Windows)
         let urlString = urlString.replacing(UInt8(ascii: "\\"), with: UInt8(ascii: "/"))
         #endif
-        guard let parseInfo = parse(urlString: urlString) else {
+        guard let parseInfo = parse(urlString: urlString, allowEmptyScheme: allowEmptyScheme) else {
             return nil
         }
 
@@ -696,15 +696,15 @@ internal struct RFC3986Parser: URLParserProtocol {
             }
         }
 
-        return parse(urlString: finalURLString)
+        return parse(urlString: finalURLString, allowEmptyScheme: allowEmptyScheme)
     }
 
     /// Parses a URL string into its component parts and stores these ranges in a `URLParseInfo`.
     /// This function calls `parse(buffer:)`, then converts the buffer ranges into string ranges.
-    private static func parse(urlString: String) -> URLParseInfo? {
+    private static func parse(urlString: String, allowEmptyScheme: Bool) -> URLParseInfo? {
         var string = urlString
         let bufferParseInfo = string.withUTF8 {
-            parse(buffer: $0)
+            parse(buffer: $0, allowEmptyScheme: allowEmptyScheme)
         }
         guard let bufferParseInfo else {
             return nil
@@ -737,7 +737,7 @@ internal struct RFC3986Parser: URLParserProtocol {
 
     /// Parses a URL string into its component parts and stores these ranges in a `URLBufferParseInfo`.
     /// This function only parses based on delimiters and does not do any encoding.
-    private static func parse(buffer: UnsafeBufferPointer<UInt8>) -> URLBufferParseInfo? {
+    private static func parse(buffer: UnsafeBufferPointer<UInt8>, allowEmptyScheme: Bool) -> URLBufferParseInfo? {
         // A URI is either:
         // 1. scheme ":" hier-part [ "?" query ] [ "#" fragment ]
         // 2. relative-ref
@@ -756,13 +756,14 @@ internal struct RFC3986Parser: URLParserProtocol {
         while currentIndex != buffer.endIndex {
             let v = buffer[currentIndex]
             if v == UInt8(ascii: ":") {
-                // Scheme must be at least 1 character, otherwise this is a relative-ref.
-                if currentIndex != buffer.startIndex {
+                // URL accepts a leading colon as an empty scheme for compatibility.
+                // URLComponents instead keeps it in the relative path.
+                if currentIndex != buffer.startIndex || allowEmptyScheme {
                     parseInfo.schemeRange = buffer.startIndex..<currentIndex
                     currentIndex = buffer.index(after: currentIndex)
                     if currentIndex == buffer.endIndex {
                         guard let schemeRange = parseInfo.schemeRange,
-                              validate(schemeBuffer: buffer[schemeRange]) else {
+                              validate(schemeBuffer: buffer[schemeRange], allowEmptyScheme: allowEmptyScheme) else {
                             return nil
                         }
                         // The string only contained a scheme, but the path always exists.
@@ -788,7 +789,7 @@ internal struct RFC3986Parser: URLParserProtocol {
         }
 
         if let schemeRange = parseInfo.schemeRange {
-            guard validate(schemeBuffer: buffer[schemeRange]) else {
+            guard validate(schemeBuffer: buffer[schemeRange], allowEmptyScheme: allowEmptyScheme) else {
                 return nil
             }
         }
