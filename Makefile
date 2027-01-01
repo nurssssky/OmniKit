@@ -1,6 +1,20 @@
 THEOS_PACKAGE_SCHEME = rootless
 ARCHS = arm64
 
+# This separately linked value API is explicitly gated on the Core RangeSet
+# provider. It is not part of the default SwiftUI library or early launch.
+ifeq ($(OMNIKIT_EXPERIMENTAL_TEXT_SELECTION),1)
+ifneq ($(OMNIKIT_EXPERIMENTAL_COMPAT_LIBRARIES),1)
+$(error Text selection values require OMNIKIT_EXPERIMENTAL_COMPAT_LIBRARIES=1)
+endif
+ifneq ($(OMNIKIT_EXPERIMENTAL_CORE_EXTRAS),1)
+$(error Text selection values require OMNIKIT_EXPERIMENTAL_CORE_EXTRAS=1)
+endif
+ifeq ($(OMNIKIT_EXPERIMENTAL_EARLY_LAUNCH),1)
+$(error Text selection values are limited to explicitly linked test clients)
+endif
+endif
+
 ifeq ($(OMNIKIT_EXPERIMENTAL_EMBEDDED),1)
 ifneq ($(OMNIKIT_EXPERIMENTAL_COMPAT_LIBRARIES),1)
 $(error Embedded libraries require OMNIKIT_EXPERIMENTAL_COMPAT_LIBRARIES=1)
@@ -105,5 +119,8 @@ $(error Core extras are limited to explicitly linked test clients)
 endif
 after-stage::
 	THEOS="$(THEOS)" bash Tweaks/Compatibility/SwiftCore/build-core-extras.sh "$(THEOS_STAGING_DIR)/Library/OmniKit"
+ifeq ($(OMNIKIT_EXPERIMENTAL_TEXT_SELECTION),1)
+	THEOS="$(THEOS)" bash Tweaks/Compatibility/SwiftUI/TextSelection/build.sh "$(THEOS_STAGING_DIR)/Library/OmniKit"
+endif
 endif
 include $(THEOS_MAKE_PATH)/aggregate.mk
