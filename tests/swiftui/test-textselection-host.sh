@@ -17,7 +17,9 @@ trap 'rm -rf "$work"' EXIT
     -Xlinker -rpath -Xlinker "$work" -emit-module -emit-library \
     -emit-module-path "$work/OmniKitTextSelectionTypes.swiftmodule" \
     "$source_dir/SwiftUI/TextSelection/TextSelection.swift" -o "$work/libOmniKitTextSelectionTypes.so"
-"$compiler" -module-cache-path "$work/cache" -parse-as-library -I "$work" -L "$work" \
-    -lOmniKitRangeSetTypes -lOmniKitTextSelectionTypes -Xlinker -rpath -Xlinker "$work" -O \
-    "$here/TextSelectionValueClient.swift" -o "$work/TextSelectionValueClient"
-"$work/TextSelectionValueClient"
+for client in TextSelectionValueClient RangeSetPropertyClient; do
+    "$compiler" -module-cache-path "$work/cache" -parse-as-library -I "$work" -L "$work" \
+        -lOmniKitRangeSetTypes -lOmniKitTextSelectionTypes -Xlinker -rpath -Xlinker "$work" -O \
+        "$here/$client.swift" -o "$work/$client"
+    "$work/$client"
+done

@@ -44,9 +44,38 @@ public struct RangeSet<Bound: Comparable> {
     }
 
     public mutating func formUnion(_ other: __owned RangeSet<Bound>) {
-        for range in other._ranges._storage {
-            _ranges._insert(contentsOf: range)
+        let left = _ranges._storage
+        let right = other._ranges._storage
+        guard !right.isEmpty else { return }
+        guard !left.isEmpty else {
+            _ranges = other._ranges
+            return
         }
+
+        // Both inputs are already normalized. Merge the ordered lists
+        // once, folding overlaps and touching ranges as they arrive.
+        var merged = ContiguousArray<Range<Bound>>()
+        var i = 0
+        var j = 0
+        while i < left.count || j < right.count {
+            let next: Range<Bound>
+            if j == right.count || (i < left.count && left[i].lowerBound <= right[j].lowerBound) {
+                next = left[i]
+                i += 1
+            } else {
+                next = right[j]
+                j += 1
+            }
+
+            if let last = merged.last, next.lowerBound <= last.upperBound {
+                if next.upperBound > last.upperBound {
+                    merged[merged.count - 1] = last.lowerBound..<next.upperBound
+                }
+            } else {
+                merged.append(next)
+            }
+        }
+        _ranges._storage = merged
     }
 
     public __consuming func subtracting(_ other: RangeSet<Bound>) -> RangeSet<Bound> {
