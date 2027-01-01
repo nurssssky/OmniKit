@@ -84,10 +84,20 @@ struct ContainerMargins: Equatable {
         let bounds = viewport ?? scroll.bounds.size
         let rtl = scroll.effectiveUserInterfaceLayoutDirection == .rightToLeft
         let actual = scroll.adjustedContentInset
-        let left = (rtl ? trailing : leading) ?? actual.left
-        let right = (rtl ? leading : trailing) ?? actual.right
+        let manual = scroll.contentInset
+        // The declared margins replace the manually applied inset, not the
+        // additional safe-area adjustment UIKit includes in adjustedContentInset.
+        // Separating those components also survives transient manual inset resets.
+        func effective(_ declared: CGFloat?, _ adjusted: CGFloat, _ current: CGFloat) -> CGFloat {
+            guard let declared else { return adjusted }
+            return declared + (adjusted - current)
+        }
+        let left = effective(rtl ? trailing : leading, actual.left, manual.left)
+        let right = effective(rtl ? leading : trailing, actual.right, manual.right)
+        let upper = effective(top, actual.top, manual.top)
+        let lower = effective(bottom, actual.bottom, manual.bottom)
         return CGSize(width: bounds.width - left - right,
-                      height: bounds.height - (top ?? actual.top) - (bottom ?? actual.bottom))
+                      height: bounds.height - upper - lower)
     }
 }
 
