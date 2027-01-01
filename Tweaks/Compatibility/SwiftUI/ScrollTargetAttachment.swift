@@ -4,6 +4,7 @@ import UIKit
 private struct TargetState {
     var previousPaging: Bool?
     var previousViewport: CGSize?
+    var previousContainer: CGSize?
     var previousContent: CGSize?
     var dragOrigin: CGRect?
     var releaseVelocity: CGVector?
@@ -36,12 +37,19 @@ private struct TargetState {
         }
         guard scroll.contentSize != .zero else { return }
         let viewport = scroll.bounds
-        let resized = previousViewport != viewport.size || previousContent != scroll.contentSize
+        // TargetContext.containerSize excludes the scroll view's applied
+        // insets. adjustedContentInset already incorporates safe-area policy.
+        let insets = scroll.adjustedContentInset
+        let container = CGSize(width: max(0, viewport.width - insets.left - insets.right),
+                               height: max(0, viewport.height - insets.top - insets.bottom))
+        let resized = previousViewport != viewport.size || previousContainer != container
+            || previousContent != scroll.contentSize
         guard resized || releaseVelocity != nil else { return }
         let velocity = releaseVelocity ?? .zero
         let animated = releaseVelocity != nil
         let original = dragOrigin ?? viewport
         previousViewport = viewport.size
+        previousContainer = container
         previousContent = scroll.contentSize
         if animated {
             releaseVelocity = nil
@@ -54,7 +62,7 @@ private struct TargetState {
         guard !axes.isEmpty else { return }
         let context = ScrollTargetBehaviorContext(
             originalTarget: ScrollTarget(rect: original), velocity: velocity,
-            contentSize: scroll.contentSize, containerSize: viewport.size, axes: axes,
+            contentSize: scroll.contentSize, containerSize: container, axes: axes,
             environment: environment, targets: frames.map { $0.offsetBy(dx: viewport.minX, dy: viewport.minY) }
         )
         // Approximate UIKit's projected resting position without taking the
