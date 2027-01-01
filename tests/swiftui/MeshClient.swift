@@ -79,6 +79,23 @@ extension SwiftUIClient {
         ramp.colors = .resolvedColors(encoded)
         ramp.locations = .points([[0, .infinity], [1, 0], [0, 1], [1, 1]])
         check(pixels(ramp)(32, 32), [0, 255, 0, 255])
+        // The legal maximum vertex count can have subpixel rows or columns.
+        // A regular grid covers the entire image and must not consume the
+        // folded-grid budget on triangles with no possible sample center.
+        let denseRed = Color.Resolved(red: 1, green: 0, blue: 0, opacity: 1)
+        for (columns, rows) in [(2, 2048), (2048, 2)] {
+            let points = (0..<(columns * rows)).map {
+                SIMD2<Float>(Float($0 % columns) / Float(columns - 1),
+                             Float($0 / columns) / Float(rows - 1))
+            }
+            let dense = MeshGradient(width: columns, height: rows, locations: .points(points),
+                                     colors: .resolvedColors(Array(repeating: denseRed, count: points.count)),
+                                     background: green, smoothsColors: false)
+            let sample = pixels(dense)
+            for y in 0..<64 {
+                for x in 0..<64 { check(sample(x, y), [255, 0, 0, 255], tolerance: 4) }
+            }
+        }
         let folded = (0..<4096).map { SIMD2<Float>(Float($0 % 2), Float(($0 / 64) % 2)) }
         let overlap = MeshGradient(width: 64, height: 64, points: folded,
                                    resolvedColors: Array(repeating: encoded[0], count: 4096), background: green)

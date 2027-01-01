@@ -52,7 +52,7 @@ swiftc_bin="$THEOS/toolchain/linux/iphone/bin/swiftc"
     -emit-module-path "$work/LazyClientTypes.swiftmodule" \
     -emit-module-interface-path "$work/interfaces/LazyClientTypes.swiftinterface" \
     "$here/../../Tweaks/Compatibility/SwiftUI/LazyState.swift"
-compile_client 18.0 -Onone -I "$work/interfaces" -whole-module-optimization "$here/"{SwiftUIClient,SpringClient,ScrollClient,TransitionClient,EnvironmentClient,FeedbackClient,ColorClient,ContentClient,EffectClient,ShapeClient,SubviewClient,LazyStateClient,GestureClient,AnimationClock,KeyframeClient,TransactionClient,PhaseClient,ScrollTargetClient,ContainerClient,PresentationClient,MeshClient,ShaderClient,KeyPressClient,SearchClient,ControlStyleClient,TextRendererClient,InvalidatableContentClient}.swift -o "$work/SwiftUIClient.o"
+compile_client 18.0 -Onone -I "$work/interfaces" -whole-module-optimization "$here/"{SwiftUIClient,SpringClient,ScrollClient,ScrollIDPositionClient,TransitionClient,EnvironmentClient,FeedbackClient,ColorClient,ContentClient,EffectClient,ShapeClient,SubviewClient,LazyStateClient,GestureClient,AnimationClock,KeyframeClient,TransactionClient,PhaseClient,ScrollTargetClient,ContainerClient,PresentationClient,MeshClient,ShaderClient,KeyPressClient,SearchClient,ControlStyleClient,TextRendererClient,InvalidatableContentClient}.swift -o "$work/SwiftUIClient.o"
 "${LD64_LLD:-$(command -v ld64.lld || echo "$darwin_bundle/toolset/bin/orig/ld64.lld")}" -arch arm64 \
     -platform_version ios 16.0 16.5 -syslibroot "$legacy_sdk" \
     -L"$legacy_sdk/usr/lib/swift" -ignore_auto_link \
@@ -86,6 +86,9 @@ for sym in \
     grep -Fxq "$sym" "$work/bindings" || { echo "Missing TextRenderer binding: $sym" >&2; exit 1; }
 done
 grep -Fq '25_TextRendererViewModifierVyxGAA0eF0AAMc' "$work/bindings"
+# The compiler may emit a setter or a modify accessor for an inout mutation.
+grep -Eq 'RunSliceV3runAE0E0V(vM|vs)$' "$work/bindings"
+grep -Eq 'RunSliceV7indicesSnySiG(vM|vs)$' "$work/bindings"
 for sym in \
     '_$s7SwiftUI16RedactionReasonsV11invalidatedACvgZ' \
     '_$s7SwiftUI4ViewPAAE20invalidatableContentyQrSbF' \
@@ -338,6 +341,7 @@ grep -Fxq 'SWIFTUI_SPRING_PASS analytic=ok vectorSteps=40 damping=under,critical
 grep -Fxq 'SWIFTUI_CURVE_PASS inverse=19 derivative=19 endpoints=ok' <<< "$output"
 grep -Fxq 'SWIFTUI_SCROLL_VALUES_PASS typedID=ok copy=independent point=ok edges=ok visibleRect=clipped' <<< "$output"
 grep -Fxq 'SWIFTUI_SCROLL_HOST_PASS viewport=120x100 content=120x420 threshold=35/36 y=120 bottom=320 id=140 clamp=0' <<< "$output"
+grep -Fxq 'SWIFTUI_INITIAL_SCROLL_ID_PASS initial=120 update=200 nil=unchanged reattach=80 lazy=240 latest=160 nil_initial=0' <<< "$output"
 grep -Fxq 'SWIFTUI_ANCHOR_PASS siblings=independent bottom=200,280 center=100,140 shortInset=20' <<< "$output"
 grep -Fxq 'SWIFTUI_DETACH_PASS clip=restored insets=restored callbacks=stopped reattach=ok' <<< "$output"
 grep -Fxq 'SWIFTUI_TRANSITION_PASS custom=19x15,11x7,15x11 identity=pixels push=ok scale=ok scoped=21x17' <<< "$output"
@@ -374,6 +378,8 @@ grep -Fxq 'SWIFTUI_TEXT_DRAW_PASS default=nonblank line=run,slices hidden=true o
 grep -Fxq 'SWIFTUI_TEXT_ATTRIBUTES_PASS nested=outer,inner,outer independent=true offsets=0,1,2,3,4 updates=2,7,9 appearances=1' <<< "$output"
 grep -Fxq 'SWIFTUI_TEXT_LAYOUT_PASS collections=all wrappedIndices=absolute truncation=tail baselines=increasing direction=mixed' <<< "$output"
 grep -Fxq 'SWIFTUI_TEXT_ANCHORS_PASS preference=2 siblings=distinct update=1,2 fallback=pixels' <<< "$output"
+grep -Fxq 'SWIFTUI_TEXT_RUNSLICE_PUBLIC_PASS invalid=empty partial=clamped replacement=clamped iteration=consistent pixels=equal' <<< "$output"
+grep -Exq 'SWIFTUI_TEXT_INLINE_IMAGE_PASS native=image (route=native preserved=true draw=skipped|route=glyph preserved=true draw=active) ordinary=drawn' <<< "$output"
 grep -Fxq 'SWIFTUI_INVALIDATABLE_PASS enabled=conditional nested=once restored=true native_redaction=preserved' <<< "$output"
 grep -Fxq 'SWIFTUI_REPRESENTABLE_PASS view=1,2 controller=1,2 animated=0.5 completions=balanced' <<< "$output"
 grep -Fxq 'SWIFTUI_PROTOCOLS_PASS weakRequirements=4 layout=23x17 shape=pixels' <<< "$output"

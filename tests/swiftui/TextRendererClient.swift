@@ -472,3 +472,151 @@ extension SwiftUIClient {
         print("SWIFTUI_TEXT_ANCHORS_PASS preference=2 siblings=distinct update=1,2 fallback=pixels")
     }
 }
+
+
+// The next-phase regression exercises public mutable RunSlice fields from an
+// actual hosted Text layout. Invalid-range semantics are OmniKit's existing
+// defensive contract, not a claim about undefined native client mutations.
+@inline(never)
+private func replaceSliceValue<T>(_ value: inout T, with replacement: T) {
+    value = replacement
+}
+
+private struct RunSliceInvariantProbe: TextRenderer {
+    let recorder: RenderRecorder
+
+    func draw(layout: Text.Layout, in context: inout GraphicsContext) {
+        recorder.record(layout)
+        let runs = layout.flatMap { Array($0) }
+        guard let long = runs.first(where: { $0[RenderTag.self]?.value == 31 }),
+              let short = runs.first(where: { $0[RenderTag.self]?.value == 32 }) else {
+            preconditionFailure("Expected two separately tagged glyph runs")
+        }
+        precondition(long.count >= 4 && short.count == 1)
+
+        let end = long.endIndex
+        let empty = Text.Layout.RunSlice(run: long, indices: end..<end)
+        var high = long[long.indices]
+        // Exercise the SDK's public mutation accessor, not internal glyphRange.
+        replaceSliceValue(&high.indices, with: (end + 1)..<(end + 3))
+        precondition(high.indices == end..<end && high == empty)
+        precondition(high.isEmpty && high.count == 0 && Array(high).isEmpty)
+        precondition(high.characterIndices.isEmpty && high.typographicBounds.width == 0)
+
+        var low = long[long.indices]
+        low.indices = -4..<(-2)
+        precondition(low.indices == 0..<0 && low.isEmpty && Array(low).isEmpty)
+
+        var partial = long[long.indices]
+        partial.indices = -2..<2
+        precondition(partial.indices == 0..<2 && partial.count == 2)
+        precondition(partial.characterIndices == Array(long.characterIndices.prefix(2)))
+        precondition(partial.flatMap(\.characterIndices) == partial.characterIndices)
+
+        var tail = long[long.indices]
+        tail.indices = (end - 1)..<(end + 5)
+        precondition(tail.indices == (end - 1)..<end && tail.count == 1)
+        precondition(tail.characterIndices == [long.characterIndices.last!])
+
+        // Both property assignment and inout mutation also normalize a
+        // previously valid range when the client replaces the underlying run.
+        replaceSliceValue(&partial.run, with: short)
+        precondition(partial.indices == 0..<1 && partial.count == 1)
+        precondition(partial.characterIndices == short.characterIndices)
+        precondition(partial == short[short.indices])
+        tail.run = short
+        precondition(tail.indices == short.endIndex..<short.endIndex)
+        precondition(tail.isEmpty && tail.characterIndices.isEmpty && Array(tail).isEmpty)
+
+        // These empty slices must add no pixels to the normal drawing.
+        context.draw(high)
+        context.draw(low)
+        context.draw(tail)
+        for line in layout { context.draw(line) }
+    }
+}
+
+extension SwiftUIClient {
+    @MainActor
+    static func verifyTextRendererNextPhase() {
+        let font = Font.system(size: 22, design: .monospaced)
+        let text = (Text(verbatim: "ABCD").foregroundColor(.black).customAttribute(RenderTag(value: 31)) +
+                    Text(verbatim: "E").foregroundColor(.red).customAttribute(RenderTag(value: 32))).font(font)
+        let sliceProbe = RenderRecorder()
+        let host = HostedTextProbe(text.textRenderer(RunSliceInvariantProbe(recorder: sliceProbe)))
+        defer { host.detach() }
+        let checked = host.settle("public RunSlice mutation") { sliceProbe.count > 0 }
+        precondition(checked.ink > 30 && checked.colorPixels(0) > 6)
+        precondition(sliceProbe.latest?.glyphs.map(\.tag) == [31, 31, 31, 31, 32])
+        precondition(sliceProbe.latest?.glyphs.map(\.offset) == [0, 1, 2, 3, 4])
+        let referenceProbe = RenderRecorder()
+        host.replace(text.textRenderer(TextProbe(recorder: referenceProbe, mode: .line)))
+        let line = host.settle("normal glyph reference") { referenceProbe.count > 0 }
+        precondition(line.ink > 30 && checked.difference(line) <= max(4, line.ink / 20))
+        print("SWIFTUI_TEXT_RUNSLICE_PUBLIC_PASS invalid=empty partial=clamped replacement=clamped iteration=consistent pixels=equal")
+
+        // Embedded native images may use Core Text attachment/run-delegate
+        // metrics without glyph pixels. Until a renderer can preserve those
+        // payloads, the entire resolved Text must keep its native drawing.
+        precondition(UIImage(systemName: "star.fill") != nil)
+        let inline = (Text(verbatim: "A").foregroundColor(.black) +
+                      Text(Image(systemName: "star.fill")).foregroundColor(.blue) +
+                      Text(verbatim: "B").foregroundColor(.black)).font(font)
+        host.replace(inline)
+        let nativeAttachment = host.settle("native inline symbol")
+        precondition(nativeAttachment.ink > 30 && nativeAttachment.colorPixels(2) > 6,
+                     "Native inline symbol not visible; cannot verify attachment fallback")
+
+        // The private SwiftUI payload for a symbol can represent either a
+        // genuine attachment or a drawable font glyph. The visual test must
+        // distinguish these paths without treating an absent symbol as pass.
+        let attachmentProbe = RenderRecorder()
+        host.replace(inline.textRenderer(TextProbe(recorder: attachmentProbe, mode: .line)))
+        let settleAfter = Date().addingTimeInterval(0.25)
+        let renderedAttachment = host.settle("inline symbol pass-through") { Date() >= settleAfter }
+        let nativeRoute = attachmentProbe.count == 0
+        func blueOverlap(_ lhs: TextPixels, _ rhs: TextPixels) -> Int {
+            precondition(lhs.width == rhs.width && lhs.height == rhs.height)
+            func blue(_ pixels: [UInt8], _ i: Int) -> Bool {
+                Int(pixels[i + 2]) >= Int(pixels[i]) + 35 &&
+                    Int(pixels[i + 2]) >= Int(pixels[i + 1]) + 35
+            }
+            return stride(from: 0, to: lhs.rgba.count, by: 4).filter {
+                blue(lhs.rgba, $0) && blue(rhs.rgba, $0)
+            }.count
+        }
+        if nativeRoute {
+            precondition(renderedAttachment == nativeAttachment && attachmentProbe.measurements.isEmpty,
+                         "Unsupported attachment must preserve native pixels and not invoke renderer sizing")
+        } else {
+            let blue = nativeAttachment.colorPixels(2)
+            precondition(renderedAttachment.colorPixels(2) >= max(6, blue / 2) &&
+                         blueOverlap(renderedAttachment, nativeAttachment) >= max(4, blue / 2) &&
+                         renderedAttachment.overlap(nativeAttachment) * 2 > nativeAttachment.ink,
+                         "Drawable-symbol route lost image pixels or placed the glyph incorrectly")
+        }
+
+        // A blank renderer cannot masquerade as success. The native fallback
+        // still shows its image; a glyph-supported symbol is actually hidden.
+        let blankProbe = RenderRecorder()
+        host.replace(inline.textRenderer(TextProbe(recorder: blankProbe, mode: .blank)))
+        if nativeRoute {
+            let blankAfter = Date().addingTimeInterval(0.25)
+            let blank = host.settle("inline symbol fallback") { Date() >= blankAfter }
+            precondition(blank == nativeAttachment && blankProbe.count == 0 && blankProbe.measurements.isEmpty)
+            precondition(attachmentProbe.count == 0 && attachmentProbe.measurements.isEmpty)
+        } else {
+            let blank = host.settle("drawable symbol blank renderer") { blankProbe.count > 0 }
+            precondition(blank.ink == 0 && !blankProbe.measurements.isEmpty,
+                         "Glyph-supported Text leaked native pixels underneath blank renderer")
+        }
+
+        let beforeOrdinary = blankProbe.count
+        host.replace(Text(verbatim: "AB").font(font).foregroundColor(.black)
+                     .textRenderer(TextProbe(recorder: blankProbe, mode: .line)))
+        precondition(host.settle("ordinary Text after inline image") { blankProbe.count > beforeOrdinary }.ink > 20)
+        precondition(!blankProbe.measurements.isEmpty)
+        let route = nativeRoute ? "route=native preserved=true draw=skipped" : "route=glyph preserved=true draw=active"
+        print("SWIFTUI_TEXT_INLINE_IMAGE_PASS native=image \(route) ordinary=drawn")
+    }
+}

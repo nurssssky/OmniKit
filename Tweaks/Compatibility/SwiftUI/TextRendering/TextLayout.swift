@@ -89,8 +89,14 @@ public extension Text {
         }
 
         public struct RunSlice: RandomAccessCollection, Equatable {
-            public var run: Run
-            public var indices: Range<Int>
+            public var run: Run {
+                didSet { indices = indices.clamped(to: run.startIndex..<run.endIndex) }
+            }
+            public var indices: Range<Int> {
+                // Keep the Collection indices and the safe Core Text range
+                // consistent even when a client replaces either public field.
+                didSet { indices = indices.clamped(to: run.startIndex..<run.endIndex) }
+            }
             public init(run: Run, indices: Range<Int>) {
                 self.run = run
                 self.indices = indices.clamped(to: run.startIndex..<run.endIndex)

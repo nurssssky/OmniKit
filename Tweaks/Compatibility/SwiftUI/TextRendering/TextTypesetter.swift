@@ -23,8 +23,12 @@ struct TextTypesetter: Equatable {
         guard let text = Mirror(reflecting: dimensions).descendant("guideComputer", "engine", "engine", "text"),
               let resolved = Mirror(reflecting: text).descendant("storage") as? NSAttributedString,
               let properties = Mirror(reflecting: text).descendant("layoutProperties") else { return nil }
+        // Check the glyph source after stripping recognized custom-attribute
+        // markers, not the native string that contains those invisible markers.
+        let resolvedSource = TextRunAttributes.resolve(resolved)
+        guard Self.supportsGlyphDrawing(resolvedSource) else { return nil }
         let options = Mirror(reflecting: properties)
-        source = TextRunAttributes.resolve(resolved)
+        source = resolvedSource
         size = CGSize(width: dimensions.width, height: dimensions.height)
         firstBaseline = dimensions[textBaseline(last: false)]
         lastBaseline = dimensions[textBaseline(last: true)]
@@ -33,6 +37,23 @@ struct TextTypesetter: Equatable {
         mode = options.descendant("truncationMode") as? Text.TruncationMode ?? .tail
         direction = options.descendant("layoutDirection") as? LayoutDirection ?? .leftToRight
         spacing = options.descendant("lineSpacing") as? CGFloat ?? 0
+    }
+
+    // CTRunDraw renders glyphs, but embedded objects can reserve space or
+    // elide glyphs via run delegates and require their own drawing code.
+    // Keep the mounted native Text visible for unsupported input instead of
+    // masking its attachments and drawing only the remaining glyphs.
+    static func supportsGlyphDrawing(_ source: NSAttributedString) -> Bool {
+        guard source.length > 0 else { return true }
+        let delegateKey = NSAttributedString.Key(kCTRunDelegateAttributeName as String)
+        var supported = true
+        source.enumerateAttributes(in: NSRange(location: 0, length: source.length)) { attributes, _, stop in
+            if attributes[.attachment] != nil || attributes[delegateKey] != nil {
+                supported = false
+                stop.pointee = true
+            }
+        }
+        return supported
     }
 
     private func truncated(_ line: CTLine, at offset: Int, width: Double) -> CTLine {

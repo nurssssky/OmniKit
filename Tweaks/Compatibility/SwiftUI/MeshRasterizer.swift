@@ -38,12 +38,23 @@ private struct MeshRasterizer {
         guard determinant.isFinite && abs(determinant) > 1e-10 else { return }
         let scale = Float(Self.side)
         func range(_ x: Float, _ y: Float, _ z: Float) -> Range<Int> {
-            let start = min(1, max(0, min(x, y, z))) * scale
-            let end = min(1, max(0, max(x, y, z))) * scale
+            let minimum = min(x, y, z)
+            let maximum = max(x, y, z)
+            let start = min(1, max(0, minimum)) * scale
+            let end = min(1, max(0, maximum)) * scale
+            // A subpixel cell can intersect many pixel squares without
+            // containing even one sample center. Do not spend the visit
+            // budget on those empty axes. Allow for the barycentric edge
+            // tolerance (up to two negative weights) and Float roundoff.
+            let margin = (Double(maximum) - Double(minimum)) * 0.000021 + Double(Float.ulpOfOne) * 8
+            let firstCenter = (min(1, max(0, Double(minimum) - margin)) * Double(scale) - 0.5).rounded(.up)
+            let lastCenter = (min(1, max(0, Double(maximum) + margin)) * Double(scale) - 0.5).rounded(.down)
+            guard firstCenter <= lastCenter else { return 0..<0 }
             return Int(start)..<Int(end.rounded(.up))
         }
         let columns = range(a.point.x, b.point.x, c.point.x)
         let rows = range(a.point.y, b.point.y, c.point.y)
+        guard !columns.isEmpty, !rows.isEmpty else { return }
         remainingSamples -= columns.count * rows.count
         guard remainingSamples >= 0 else { return }
         let colorAB = b.color - a.color

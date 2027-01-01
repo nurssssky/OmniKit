@@ -203,6 +203,7 @@ struct SwiftUIClient {
         verifyCurve()
         verifyScrollValues()
         verifyHostedScroll()
+        verifyInitialScrollIDPosition()
         verifyScrollAnchors()
         verifyScrollTargets()
         verifyScrollBehavior()
@@ -237,6 +238,7 @@ struct SwiftUIClient {
         verifyInvalidatableContent()
         verifyResourcesAndGeometry()
         verifyToolbar(ToolbarItem { Text("ordinary") }, ToolbarItem(id: "test") { Text("custom") })
+        verifyTextRendererNextPhase()
     }
 
     @MainActor
