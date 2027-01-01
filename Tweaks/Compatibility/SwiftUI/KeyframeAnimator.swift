@@ -1,42 +1,6 @@
 import Combine
 import SwiftUI
 
-private final class KeyframePlayback<Value>: ObservableObject {
-    @Published private(set) var value: Value
-    private var timer: Timer?
-
-    init(_ initial: Value) { value = initial }
-
-    func stop() {
-        timer?.invalidate()
-        timer = nil
-    }
-
-    func play(_ timeline: KeyframeTimeline<Value>, repeating: Bool) {
-        stop()
-        value = timeline.value(time: 0)
-        guard timeline.duration > 0 else { return }
-
-        // Sample elapsed time rather than counting callbacks. A busy run loop
-        // can drop frames without lengthening a track or drifting every cycle.
-        let start = ProcessInfo.processInfo.systemUptime
-        let tick = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] timer in
-            guard let self, self.timer === timer else {
-                timer.invalidate()
-                return
-            }
-            let elapsed = ProcessInfo.processInfo.systemUptime - start
-            let time = repeating ? elapsed.truncatingRemainder(dividingBy: timeline.duration) : elapsed
-            self.value = timeline.value(time: time)
-            if !repeating && elapsed >= timeline.duration { self.stop() }
-        }
-        timer = tick
-        RunLoop.main.add(tick, forMode: .common)
-    }
-
-    deinit { timer?.invalidate() }
-}
-
 private struct KeyframeRenderer<Value, KeyframePath: Keyframes, Content: View>: View where KeyframePath.Value == Value {
     private let initial: Value
     private let trigger: AnimationTrigger?
@@ -63,7 +27,7 @@ private struct KeyframeRenderer<Value, KeyframePath: Keyframes, Content: View>: 
             // The one-argument SwiftUI 16 onChange can retain the previous
             // keyframes closure. Build the new timeline with this render's inputs.
             .modifier(TwoValueOnChange(value: trigger, initial: false) { _, _ in
-                start(at: playback.value)
+                start(at: playback.value, inheritedVelocity: playback.velocitySnapshot())
             })
             .modifier(TwoValueOnChange(value: repeating, initial: false) { _, _ in
                 if trigger == nil { start(at: initial) }
@@ -72,8 +36,8 @@ private struct KeyframeRenderer<Value, KeyframePath: Keyframes, Content: View>: 
     }
 
     @MainActor
-    private func start(at value: Value) {
-        let timeline = KeyframeTimeline(initialValue: value) { keyframes(value) }
+    private func start(at value: Value, inheritedVelocity: KeyframeVelocitySnapshot? = nil) {
+        let timeline = KeyframeTimeline(initialValue: value, inheritedVelocity: inheritedVelocity) { keyframes(value) }
         playback.play(timeline, repeating: repeating)
     }
 }

@@ -28,3 +28,21 @@ run_test SpringEdgeProbe "$source_dir/Spring.swift"
 run_test KeyframeSpringContinuityTest \
     "$source_dir/Keyframes.swift" "$source_dir/KeyframeBuilders.swift" \
     "$source_dir/Spring.swift" "$source_dir/UnitCurve.swift" "$source_dir/KeyframeTimeline.swift"
+
+run_test KeyframeInterruptionMotionTest \
+    "$source_dir/Keyframes.swift" "$source_dir/KeyframeBuilders.swift" \
+    "$source_dir/Spring.swift" "$source_dir/UnitCurve.swift" "$source_dir/KeyframeTimeline.swift"
+
+# The playback test exercises the actual timer/cancellation state machine
+# using an injected clock and queue. A tiny synchronous publisher shape is
+# sufficient on Linux; the ARM64 fixture uses real Combine.
+"$compiler" -module-cache-path "$work/cache" -module-name Combine -parse-as-library \
+    -emit-module -emit-library -emit-module-path "$work/Combine.swiftmodule" \
+    "$here/KeyframePlaybackHostCombineStandins.swift" -o "$work/libCombine.so"
+"$compiler" -module-cache-path "$work/cache" -I "$work" -L "$work" -lSwiftUI -lCombine \
+    -Xlinker -rpath -Xlinker "$work" -O \
+    "$source_dir/Keyframes.swift" "$source_dir/KeyframeBuilders.swift" \
+    "$source_dir/Spring.swift" "$source_dir/UnitCurve.swift" "$source_dir/KeyframeTimeline.swift" \
+    "$source_dir/KeyframePlayback.swift" "$here/KeyframePlaybackLifecycleTest.swift" \
+    -o "$work/KeyframePlaybackLifecycleTest"
+"$work/KeyframePlaybackLifecycleTest"

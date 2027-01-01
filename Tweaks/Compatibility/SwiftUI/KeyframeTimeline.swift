@@ -58,12 +58,16 @@ public struct _ResolvedKeyframeTrackContent<Value: Animatable> {
             let duration = frame.duration
             var nextOrigin = frame.target
             let sample: (TimeInterval) -> Vector
+            let sampleVelocity: (TimeInterval) -> Vector
             if duration > 0 {
                 switch frame.interpolation {
                 case .linear(let curve):
                     sample = { from + scaled(delta, by: curve.value(at: $0 / duration)) }
-                    let slope = curve.velocity(at: 1) / duration
-                    speed = slope.isFinite ? scaled(delta, by: slope) : .zero
+                    sampleVelocity = { elapsed in
+                        let slope = curve.velocity(at: elapsed / duration) / duration
+                        return slope.isFinite ? scaled(delta, by: slope) : .zero
+                    }
+                    speed = sampleVelocity(duration)
                 case .cubic(let start, let end):
                     let v0 = start ?? speed
                     let v1 = end ?? tangent(after: index, from: from)
@@ -75,11 +79,19 @@ public struct _ResolvedKeyframeTrackContent<Value: Animatable> {
                         let outgoing = scaled(v1, by: duration * t * t * (t - 1))
                         return from + position + incoming + outgoing
                     }
+                    sampleVelocity = { elapsed in
+                        let t = elapsed / duration
+                        let position = scaled(delta, by: 6 * t * (1 - t) / duration)
+                        let incoming = scaled(v0, by: 1 - 4 * t + 3 * t * t)
+                        let outgoing = scaled(v1, by: 3 * t * t - 2 * t)
+                        return position + incoming + outgoing
+                    }
                     speed = v1
                 case .spring(let spring, let start):
                     let velocity = start ?? speed
                     sample = { from + spring.value(target: delta, initialVelocity: velocity, time: $0) }
-                    speed = spring.velocity(target: delta, initialVelocity: velocity, time: duration)
+                    sampleVelocity = { spring.velocity(target: delta, initialVelocity: velocity, time: $0) }
+                    speed = sampleVelocity(duration)
                     if index + 1 < frames.count {
                         // A duration-limited spring may still be far from
                         // the nominal target. Continue the following segment
@@ -90,9 +102,11 @@ public struct _ResolvedKeyframeTrackContent<Value: Animatable> {
                     }
                 case .move:
                     sample = { _ in frame.target.animatableData }
+                    sampleVelocity = { _ in .zero }
                     speed = .zero
                 }
-                segments.append(Segment(start: time, end: time + duration, origin: origin, sample: sample))
+                segments.append(Segment(start: time, end: time + duration, origin: origin,
+                                        sample: sample, sampleVelocity: sampleVelocity))
             } else {
                 speed = .zero
             }
@@ -100,7 +114,8 @@ public struct _ResolvedKeyframeTrackContent<Value: Animatable> {
             origin = nextOrigin
         }
         // The last value also covers a trailing MoveKeyframe or a zero-duration track.
-        segments.append(Segment(start: time, end: .infinity, origin: origin, sample: nil))
+        segments.append(Segment(start: time, end: .infinity, origin: origin,
+                                sample: nil, sampleVelocity: nil))
         return segments
     }
 }
@@ -110,29 +125,52 @@ private struct Segment<Value: Animatable> {
     let end: TimeInterval
     let origin: Value
     let sample: ((TimeInterval) -> Value.AnimatableData)?
+    let sampleVelocity: ((TimeInterval) -> Value.AnimatableData)?
+}
+
+private func activeSegment<T: Animatable>(_ segments: [Segment<T>], at time: TimeInterval) -> Segment<T> {
+    var low = 0
+    var high = segments.count - 1
+    while low < high {
+        let mid = low + (high - low) / 2
+        if time < segments[mid].end { high = mid } else { low = mid + 1 }
+    }
+    return segments[low]
+}
+
+// A timeline can animate key paths on an arbitrary root value, not just
+// an Animatable root. Keep actual animated-track velocities keyed by the
+// exact paths; an unanimated property is not its own velocity.
+struct KeyframeVelocitySnapshot {
+    fileprivate let values: [AnyKeyPath: Any]
 }
 
 public struct _ResolvedKeyframes<Value> {
     fileprivate var duration: TimeInterval = 0
     fileprivate var tracks: [(inout Value, TimeInterval) -> Void] = []
+    fileprivate var velocityTracks: [AnyKeyPath: (TimeInterval) -> Any] = [:]
+    fileprivate var inheritedVelocity: KeyframeVelocitySnapshot?
 
     mutating func add<T: Animatable>(
         _ track: _ResolvedKeyframeTrackContent<T>, keyPath: WritableKeyPath<Value, T>,
         initialValue: Value, initialVelocity: Value?
     ) {
-        let segments = track.segments(from: initialValue[keyPath: keyPath], velocity: initialVelocity?[keyPath: keyPath])
+        let previous = inheritedVelocity?.values[keyPath] as? T ?? initialVelocity?[keyPath: keyPath]
+        let segments = track.segments(from: initialValue[keyPath: keyPath], velocity: previous)
         duration = max(duration, segments.last!.start)
         tracks.append { value, time in
-            var low = 0
-            var high = segments.count - 1
-            while low < high {
-                let mid = low + (high - low) / 2
-                if time < segments[mid].end { high = mid } else { low = mid + 1 }
-            }
-            let segment = segments[low]
+            let segment = activeSegment(segments, at: time)
             var result = segment.origin
             if let sample = segment.sample { result.animatableData = sample(time - segment.start) }
             value[keyPath: keyPath] = result
+        }
+        // Competing tracks for one exact path already render in order;
+        // the final writer also supplies that path's velocity.
+        velocityTracks[keyPath] = { time in
+            let segment = activeSegment(segments, at: time)
+            var result = segment.origin
+            result.animatableData = segment.sampleVelocity?(time - segment.start) ?? .zero
+            return result
         }
     }
 }
@@ -142,10 +180,22 @@ public struct KeyframeTimeline<Value> {
     private let resolved: _ResolvedKeyframes<Value>
 
     public init<K: Keyframes>(initialValue: Value, @KeyframesBuilder<Value> content: () -> K) where K.Value == Value {
+        self.init(initialValue: initialValue, inheritedVelocity: nil, content: content)
+    }
+
+    init<K: Keyframes>(initialValue: Value, inheritedVelocity: KeyframeVelocitySnapshot?,
+                       @KeyframesBuilder<Value> content: () -> K) where K.Value == Value {
         initial = initialValue
         var frames = _ResolvedKeyframes<Value>()
+        frames.inheritedVelocity = inheritedVelocity
         content()._resolve(into: &frames, initialValue: initialValue, initialVelocity: nil)
+        frames.inheritedVelocity = nil
         resolved = frames
+    }
+
+    func velocitySnapshot(time: Double) -> KeyframeVelocitySnapshot {
+        let position = min(duration, max(0, time))
+        return KeyframeVelocitySnapshot(values: resolved.velocityTracks.mapValues { $0(position) })
     }
 
     public var duration: TimeInterval { resolved.duration }
