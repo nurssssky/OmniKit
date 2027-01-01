@@ -343,6 +343,16 @@ grep -Fxq 'SWIFTUI_BATCH_F_PASS colorResolve=ok txKey=ok bindable=42 gestureRep=
 grep -Fxq 'SWIFTUI_SPRING_PASS analytic=ok vectorSteps=40 damping=under,critical,over animation=equal' <<< "$output"
 grep -Fxq 'SWIFTUI_CURVE_PASS inverse=19 derivative=19 endpoints=ok' <<< "$output"
 grep -Fxq 'SWIFTUI_SCROLL_VALUES_PASS typedID=ok copy=independent point=ok edges=ok visibleRect=clipped' <<< "$output"
+# The edge gate must first establish real stable native geometry. The standalone
+# core and inset modes are diagnostic only; require every strict full-run stage.
+grep -Fxq 'SWIFTUI_SCROLL_EDGE_CORE_GEOMETRY_PASS bottom=content,viewport geometry_unchanged=diverged inset=not_verified' <<< "$output"
+grep -Fxq 'SWIFTUI_SCROLL_EDGE_DIRECTION_CORE_PASS LTR=leading,trailing RTL=leading,trailing geometry=content,viewport inset=not_verified' <<< "$output"
+grep -Fxq 'SWIFTUI_SCROLL_EDGE_VERTICAL_INSETS_PASS bottom=observed top=observed response=verified' <<< "$output"
+grep -Fxq 'SWIFTUI_SCROLL_EDGE_HORIZONTAL_INSETS_PASS LTR=trailing RTL=leading response=verified' <<< "$output"
+for label in 'vertical bottom' 'vertical top' 'horizontal LTR trailing' 'horizontal RTL leading'; do
+    grep -Fq "SWIFTUI_SCROLL_EDGE_INSET_GEOMETRY_READY label=$label raw=" <<< "$output"
+    grep -Fq "SWIFTUI_SCROLL_EDGE_INSET_RESPONSE_PASS label=$label endpoint=" <<< "$output"
+done
 grep -Fxq 'SWIFTUI_SCROLL_EDGE_PERSISTENCE_PASS bottom=content,viewport,inset top=inset geometry_unchanged=diverged' <<< "$output"
 grep -Fxq 'SWIFTUI_SCROLL_EDGE_OWNERSHIP_PASS point=one_shot user=protected fresh_edge=resumed writes=0' <<< "$output"
 grep -Fxq 'SWIFTUI_SCROLL_EDGE_DIRECTION_PASS LTR=leading,trailing RTL=leading,trailing geometry=adjusted' <<< "$output"

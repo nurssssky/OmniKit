@@ -1,13 +1,21 @@
 import Combine
+import Foundation
 import SwiftUI
 import UIKit
 
 private enum EdgeFixtureAxis: Equatable { case vertical, horizontal }
 
+// Emit each completed stage before a later native precondition aborts. These
+// lines describe actual measurements; a subset is never the aggregate PASS.
+private func edgeFixtureLog(_ line: String) {
+    FileHandle.standardOutput.write(Data((line + "\n").utf8))
+}
+
 private final class EdgePositionOwner: ObservableObject {
     @Published var length: CGFloat
     @Published var viewport: CGFloat
     @Published var direction: LayoutDirection = .leftToRight
+    @Published var declaredMargins = EdgeInsets()
     @Published var request: ScrollPosition
     var adapterWrites: [ScrollPosition] = []
 
@@ -48,17 +56,30 @@ private final class EdgePositionOwner: ObservableObject {
 private struct OwnedEdgePositionView: View {
     @ObservedObject var owner: EdgePositionOwner
     let axis: EdgeFixtureAxis
+    let usesDeclaredMargins: Bool
 
-    var body: some View {
+    private var scroll: some View {
         let vertical = axis == .vertical
-        ScrollView(vertical ? .vertical : .horizontal) {
+        return ScrollView(vertical ? .vertical : .horizontal) {
             Color.orange.frame(width: vertical ? 120 : owner.length,
                                height: vertical ? owner.length : 100)
         }
         .frame(width: vertical ? 120 : owner.viewport,
                height: vertical ? owner.viewport : 100)
-        .scrollPosition(owner.binding)
-        .environment(\.layoutDirection, owner.direction)
+    }
+
+    @ViewBuilder var body: some View {
+        if usesDeclaredMargins {
+            // SwiftUI owns its native scroll's transient contentInset. A
+            // one-time UIKit setter can be reset at the next layout. Use
+            // the actual public modifier that owns declared margins instead.
+            scroll.contentMargins(.all, owner.declaredMargins, for: .scrollContent)
+                .scrollPosition(owner.binding)
+                .environment(\.layoutDirection, owner.direction)
+        } else {
+            scroll.scrollPosition(owner.binding)
+                .environment(\.layoutDirection, owner.direction)
+        }
     }
 }
 
@@ -70,11 +91,13 @@ private final class EdgePositionHarness {
     let host: UIHostingController<OwnedEdgePositionView>
     private(set) var scroll: UIScrollView?
 
-    init(axis: EdgeFixtureAxis, length: CGFloat, viewport: CGFloat, edge: Edge) {
+    init(axis: EdgeFixtureAxis, length: CGFloat, viewport: CGFloat, edge: Edge,
+         usesDeclaredMargins: Bool = false) {
         self.axis = axis
         owner = EdgePositionOwner(length: length, viewport: viewport, edge: edge)
         window = UIWindow(frame: CGRect(x: 0, y: 0, width: 300, height: 260))
-        host = UIHostingController(rootView: OwnedEdgePositionView(owner: owner, axis: axis))
+        host = UIHostingController(rootView: OwnedEdgePositionView(owner: owner, axis: axis,
+                                                                    usesDeclaredMargins: usesDeclaredMargins))
         window.addSubview(host.view)
         host.view.frame = window.bounds
     }
@@ -141,7 +164,7 @@ private final class EdgePositionHarness {
                 stable = 0
             }
         } while ProcessInfo.processInfo.systemUptime < deadline
-        preconditionFailure("Owned scroll \(label) did not settle: content=\(String(describing: scroll?.contentSize)) viewport=\(String(describing: scroll?.bounds.size)) inset=\(String(describing: scroll?.adjustedContentInset)) offset=\(coordinate) requestEdge=\(String(describing: owner.request.edge)) user=\(owner.request.isPositionedByUser) writes=\(owner.adapterWrites.count)")
+        preconditionFailure("Owned scroll \(label) did not settle: content=\(String(describing: scroll?.contentSize)) viewport=\(String(describing: scroll?.bounds.size)) rawInset=\(String(describing: scroll?.contentInset)) adjustedInset=\(String(describing: scroll?.adjustedContentInset)) direction=\(String(describing: scroll?.effectiveUserInterfaceLayoutDirection.rawValue)) offset=\(coordinate) requestEdge=\(String(describing: owner.request.edge)) user=\(owner.request.isPositionedByUser) writes=\(owner.adapterWrites.count)")
     }
 
     func mount(edge: Edge) {
@@ -152,8 +175,7 @@ private final class EdgePositionHarness {
         }
         requireEdge(edge, "initial configured edge")
         // Initial actual adjusted insets are part of the native oracle.
-        // Don't demand pure safe-area/adjustment-only observer delivery:
-        // actual contentInset changes below provide an observed geometry event.
+        // No pure safe-area/adjustment-only observer delivery is assumed.
     }
 
     func requireEdge(_ edge: Edge, _ label: String, inset: UIEdgeInsets? = nil,
@@ -190,16 +212,56 @@ private final class EdgePositionHarness {
         precondition(owner.request == request, "\(label): viewport changed the owner command")
     }
 
-    func setInsets(_ insets: UIEdgeInsets, edge: Edge, label: String) {
+    func setDeclaredMargins(_ margins: EdgeInsets, edge: Edge, label: String) {
         let request = owner.request
-        // Explicit public contentInset change on the owned native view
-        // provides the observed geometry event; this does not assert that
-        // a pure adjusted-only safe-area change triggers the attachment.
-        precondition(scroll!.contentInset != insets, "Expected actual contentInset mutation")
-        scroll!.contentInsetAdjustmentBehavior = .never
-        scroll!.contentInset = insets
-        requireEdge(edge, label, inset: insets)
-        precondition(owner.request == request, "\(label): inset changed the owner command")
+        let scroll = self.scroll!
+        let beforeRaw = scroll.contentInset
+        let beforeAdjusted = scroll.adjustedContentInset
+        let beforeSize = scroll.contentSize, beforeViewport = scroll.bounds.size
+        let direction = scroll.effectiveUserInterfaceLayoutDirection
+        let rtl = direction == .rightToLeft
+        let beforeEndpoint = expected(edge)
+        let requestedRaw = UIEdgeInsets(top: margins.top,
+                                       left: rtl ? margins.trailing : margins.leading,
+                                       bottom: margins.bottom,
+                                       right: rtl ? margins.leading : margins.trailing)
+        precondition(beforeRaw != requestedRaw, "Expected a changed public margin request")
+        precondition(abs(coordinate - beforeEndpoint) > 10,
+                     "\(label): fixture must diverge before changing margins")
+        edgeFixtureLog("SWIFTUI_SCROLL_EDGE_INSET_GEOMETRY_BEGIN label=\(label) raw=\(beforeRaw) adjusted=\(beforeAdjusted) endpoint=\(beforeEndpoint) offset=\(coordinate) requestedRaw=\(requestedRaw)")
+
+        owner.declaredMargins = margins
+        host.view.setNeedsLayout()
+
+        // Read actual stable native geometry independently of the position
+        // response. SwiftUI can reset UIKit insets while laying out the view.
+        // If this prerequisite is unavailable, the resulting timeout does
+        // NOT establish an edge persistence defect. Neither the fixture nor
+        // the delivery helper repeatedly writes the native offset/insets.
+        wait("INCONCLUSIVE fixture geometry: \(label)") {
+            self.geometryReady() && self.owner.request == request &&
+                scroll.contentSize == beforeSize && scroll.bounds.size == beforeViewport &&
+                scroll.effectiveUserInterfaceLayoutDirection == direction &&
+                scroll.contentInset == requestedRaw &&
+                scroll.adjustedContentInset != beforeAdjusted &&
+                abs(self.expected(edge) - beforeEndpoint) > 1
+        }
+        let observedAdjusted = scroll.adjustedContentInset
+        let observedEndpoint = expected(edge)
+        edgeFixtureLog("SWIFTUI_SCROLL_EDGE_INSET_GEOMETRY_READY label=\(label) raw=\(scroll.contentInset) adjusted=\(observedAdjusted) beforeEndpoint=\(beforeEndpoint) endpoint=\(observedEndpoint) offset=\(coordinate)")
+        // Only now is the provider's final response tested. Geometry must
+        // remain independently observed and stable through this assertion.
+        wait("provider edge response: \(label)") {
+            self.geometryReady() && self.owner.request == request &&
+                scroll.contentSize == beforeSize && scroll.bounds.size == beforeViewport &&
+                scroll.effectiveUserInterfaceLayoutDirection == direction &&
+                scroll.contentInset == requestedRaw &&
+                scroll.adjustedContentInset == observedAdjusted &&
+                self.close(self.expected(edge), observedEndpoint) &&
+                self.close(self.coordinate, observedEndpoint)
+        }
+        precondition(owner.adapterWrites.isEmpty, "\(label): adapter unexpectedly changed owner Binding")
+        edgeFixtureLog("SWIFTUI_SCROLL_EDGE_INSET_RESPONSE_PASS label=\(label) endpoint=\(observedEndpoint) offset=\(coordinate)")
     }
 
     // Programmatic offset divergence is deliberate setup on the OWNED
@@ -268,14 +330,9 @@ private final class EdgePositionHarness {
         precondition(owner.request == request && owner.adapterWrites.isEmpty)
     }
 
-    func forceLTR(edge: Edge, insets: UIEdgeInsets) {
-        precondition(!vertical && scroll!.contentInset != insets)
-        // Pair the direction calibration with a real observed inset change.
-        // No separate direction-only observation guarantee is asserted.
-        scroll!.semanticContentAttribute = .forceLeftToRight
-        scroll!.contentInsetAdjustmentBehavior = .never
-        scroll!.contentInset = insets
-        requireEdge(edge, "native LTR adjusted inset setup", inset: insets, direction: .leftToRight)
+    func requireLTR(edge: Edge) {
+        precondition(!vertical)
+        requireEdge(edge, "native LTR direction prerequisite", direction: .leftToRight)
     }
 }
 
@@ -283,20 +340,40 @@ extension SwiftUIClient {
     @MainActor
     static func verifyScrollPositionEdgePublic(mode: String = "all") {
         switch mode {
-        case "vertical": verifyVerticalEdgePosition()
-        case "horizontal": verifyHorizontalEdgePosition()
+        case "vertical":
+            verifyVerticalEdgePositionCore()
+            verifyVerticalInsetPosition()
+            edgeFixtureLog("SWIFTUI_SCROLL_EDGE_PERSISTENCE_PASS bottom=content,viewport,inset top=inset geometry_unchanged=diverged")
+        case "horizontal":
+            verifyHorizontalEdgePositionCore()
+            verifyHorizontalInsetPosition()
+            edgeFixtureLog("SWIFTUI_SCROLL_EDGE_DIRECTION_PASS LTR=leading,trailing RTL=leading,trailing geometry=adjusted")
+        case "core":
+            verifyVerticalEdgePositionCore()
+            verifyHorizontalEdgePositionCore()
+            edgeFixtureLog("SWIFTUI_SCROLL_EDGE_CORE_COMPLETE persistent=content,viewport ownership=protected direction=adjusted inset=not_verified")
+        case "vertical-core": verifyVerticalEdgePositionCore()
+        case "horizontal-core": verifyHorizontalEdgePositionCore()
+        case "vertical-insets": verifyVerticalInsetPosition()
+        case "horizontal-insets": verifyHorizontalInsetPosition()
+        case "insets":
+            verifyVerticalInsetPosition()
+            verifyHorizontalInsetPosition()
+            edgeFixtureLog("SWIFTUI_SCROLL_EDGE_INSET_COMPLETE geometry=observed response=verified")
         case "all":
-            verifyVerticalEdgePosition()
-            verifyHorizontalEdgePosition()
-        default: preconditionFailure("Use all, vertical or horizontal")
-        }
-        if mode == "all" {
-            print("SWIFTUI_SCROLL_EDGE_PUBLIC_PASS persistent=geometry concrete=one_shot owner=protected direction=adjusted")
+            verifyVerticalEdgePositionCore()
+            verifyHorizontalEdgePositionCore()
+            verifyVerticalInsetPosition()
+            edgeFixtureLog("SWIFTUI_SCROLL_EDGE_PERSISTENCE_PASS bottom=content,viewport,inset top=inset geometry_unchanged=diverged")
+            verifyHorizontalInsetPosition()
+            edgeFixtureLog("SWIFTUI_SCROLL_EDGE_DIRECTION_PASS LTR=leading,trailing RTL=leading,trailing geometry=adjusted")
+            edgeFixtureLog("SWIFTUI_SCROLL_EDGE_PUBLIC_PASS persistent=geometry concrete=one_shot owner=protected direction=adjusted")
+        default: preconditionFailure("Use all, vertical, horizontal, core, vertical-core, horizontal-core, insets, vertical-insets or horizontal-insets")
         }
     }
 
     @MainActor
-    private static func verifyVerticalEdgePosition() {
+    private static func verifyVerticalEdgePositionCore() {
         let h = EdgePositionHarness(axis: .vertical, length: 300, viewport: 100, edge: .bottom)
         defer { h.close() }
         h.mount(edge: .bottom)
@@ -305,15 +382,7 @@ extension SwiftUIClient {
         h.grow(430, edge: .bottom, label: "persistent bottom after content growth")
         h.diverge(60, label: "before viewport resize")
         h.resize(140, edge: .bottom, label: "persistent bottom after viewport resize")
-        h.diverge(75, label: "before native inset growth")
-        h.setInsets(UIEdgeInsets(top: 7, left: 0, bottom: 29, right: 0), edge: .bottom,
-                    label: "persistent bottom after adjusted content inset")
-
-        h.choose(.top, "explicit top command")
-        h.diverge(55, label: "before top inset change")
-        h.setInsets(UIEdgeInsets(top: 19, left: 0, bottom: 29, right: 0), edge: .top,
-                    label: "persistent top after adjusted content inset")
-        print("SWIFTUI_SCROLL_EDGE_PERSISTENCE_PASS bottom=content,viewport,inset top=inset geometry_unchanged=diverged")
+        edgeFixtureLog("SWIFTUI_SCROLL_EDGE_CORE_GEOMETRY_PASS bottom=content,viewport geometry_unchanged=diverged inset=not_verified")
 
         h.choosePoint(y: 70)
         h.diverge(110, label: "point request not continuously reapplied")
@@ -331,16 +400,31 @@ extension SwiftUIClient {
         h.diverge(120, label: "resumed caller edge before growth")
         h.grow(680, edge: .bottom, label: "fresh caller edge persists after growth")
         precondition(!h.owner.request.isPositionedByUser && h.owner.adapterWrites.isEmpty)
-        print("SWIFTUI_SCROLL_EDGE_OWNERSHIP_PASS point=one_shot user=protected fresh_edge=resumed writes=0")
+        edgeFixtureLog("SWIFTUI_SCROLL_EDGE_OWNERSHIP_PASS point=one_shot user=protected fresh_edge=resumed writes=0")
     }
 
     @MainActor
-    private static func verifyHorizontalEdgePosition() {
+    private static func verifyVerticalInsetPosition() {
+        let h = EdgePositionHarness(axis: .vertical, length: 430, viewport: 140, edge: .bottom,
+                                    usesDeclaredMargins: true)
+        defer { h.close() }
+        h.mount(edge: .bottom)
+        h.diverge(75, label: "before declared bottom margin")
+        h.setDeclaredMargins(EdgeInsets(top: 7, leading: 0, bottom: 29, trailing: 0), edge: .bottom,
+                             label: "vertical bottom")
+        h.choose(.top, "explicit top command")
+        h.diverge(55, label: "before declared top margin")
+        h.setDeclaredMargins(EdgeInsets(top: 19, leading: 0, bottom: 29, trailing: 0), edge: .top,
+                             label: "vertical top")
+        edgeFixtureLog("SWIFTUI_SCROLL_EDGE_VERTICAL_INSETS_PASS bottom=observed top=observed response=verified")
+    }
+
+    @MainActor
+    private static func verifyHorizontalEdgePositionCore() {
         let h = EdgePositionHarness(axis: .horizontal, length: 320, viewport: 110, edge: .leading)
         defer { h.close() }
         h.mount(edge: .leading)
-        let first = UIEdgeInsets(top: 0, left: 11, bottom: 0, right: 23)
-        h.forceLTR(edge: .leading, insets: first)
+        h.requireLTR(edge: .leading)
         h.diverge(35, label: "LTR leading before growth")
         h.grow(400, edge: .leading, label: "LTR leading remains physical left")
         h.choose(.trailing, "LTR trailing command")
@@ -350,11 +434,32 @@ extension SwiftUIClient {
         h.diverge(55, label: "LTR trailing before direction change")
         h.changeToRTL(duringEdge: .trailing, newLength: 460)
         h.choose(.leading, "RTL leading command")
-        h.diverge(50, label: "RTL leading before inset change")
-        h.setInsets(UIEdgeInsets(top: 0, left: 19, bottom: 0, right: 31), edge: .leading,
-                    label: "RTL leading remains physical right after adjusted inset")
+        h.diverge(50, label: "RTL leading before content growth")
+        h.grow(520, edge: .leading, label: "RTL leading after content growth")
         h.requireEdge(.leading, "final RTL leading", direction: .rightToLeft)
         precondition(h.owner.adapterWrites.isEmpty)
-        print("SWIFTUI_SCROLL_EDGE_DIRECTION_PASS LTR=leading,trailing RTL=leading,trailing geometry=adjusted")
+        edgeFixtureLog("SWIFTUI_SCROLL_EDGE_DIRECTION_CORE_PASS LTR=leading,trailing RTL=leading,trailing geometry=content,viewport inset=not_verified")
+    }
+
+    @MainActor
+    private static func verifyHorizontalInsetPosition() {
+        let h = EdgePositionHarness(axis: .horizontal, length: 400, viewport: 110, edge: .leading,
+                                    usesDeclaredMargins: true)
+        defer { h.close() }
+        h.mount(edge: .leading)
+        h.requireLTR(edge: .leading)
+        h.choose(.trailing, "LTR trailing for margin verification")
+        h.diverge(35, label: "LTR trailing before declared margin")
+        h.setDeclaredMargins(EdgeInsets(top: 0, leading: 11, bottom: 0, trailing: 23), edge: .trailing,
+                             label: "horizontal LTR trailing")
+        h.diverge(55, label: "LTR trailing before direction and content change")
+        h.changeToRTL(duringEdge: .trailing, newLength: 460)
+        h.choose(.leading, "RTL leading for margin verification")
+        h.diverge(50, label: "RTL leading before declared margin")
+        h.setDeclaredMargins(EdgeInsets(top: 0, leading: 31, bottom: 0, trailing: 19), edge: .leading,
+                             label: "horizontal RTL leading")
+        h.requireEdge(.leading, "final RTL leading margin", direction: .rightToLeft)
+        precondition(h.owner.adapterWrites.isEmpty)
+        edgeFixtureLog("SWIFTUI_SCROLL_EDGE_HORIZONTAL_INSETS_PASS LTR=trailing RTL=leading response=verified")
     }
 }
