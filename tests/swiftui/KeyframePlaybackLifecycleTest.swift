@@ -2,8 +2,105 @@ import Foundation
 import Combine
 import SwiftUI
 
+private final class PlaybackReleaseToken {
+    var onRelease: (() -> Void)?
+    deinit { onRelease?() }
+}
+
+private struct PlaybackLeaseValue: Animatable {
+    var position: Double
+    var token: PlaybackReleaseToken?
+    var animatableData: Double {
+        get { position }
+        set { position = newValue }
+    }
+}
+
 @main
 struct KeyframePlaybackLifecycleTest {
+    // The value of an unanimated field can own an object. Losing its last
+    // reference synchronously starts another playback, without any publisher
+    // observer or timer cancellation. The replacement owns all three published
+    // fields (value, active timeline and displayed time).
+    private static func checkOutgoingValueRelease() {
+        var clock: Double = 0
+        var jobs: [() -> Void] = []
+        var cancellations: [Int] = []
+        var releases = 0
+        var seed: PlaybackLeaseValue? = .init(position: -1, token: PlaybackReleaseToken())
+        weak var token = seed?.token
+        let player = KeyframePlayback(seed!, now: { clock }, schedule: { callback in
+            let id = jobs.count
+            jobs.append(callback)
+            return { cancellations.append(id) }
+        })
+        seed = nil
+        let newer = KeyframeTimeline(initialValue: PlaybackLeaseValue(position: 100, token: nil)) {
+            KeyframeTrack(\.position) { LinearKeyframe(140, duration: 1) }
+        }
+        let older = KeyframeTimeline(initialValue: PlaybackLeaseValue(position: 20, token: nil)) {
+            KeyframeTrack(\.position) { LinearKeyframe(30, duration: 1) }
+        }
+        token!.onRelease = { [weak player] in
+            releases += 1
+            player?.play(newer, repeating: false)
+        }
+        player.play(older, repeating: false)
+        precondition(releases == 1 && token == nil && player.value.position == 100)
+        precondition(jobs.count == 1 && cancellations.isEmpty)
+        let next = KeyframeTimeline(initialValue: player.value, inheritedVelocity: player.velocitySnapshot()) {
+            KeyframeTrack(\.position) { CubicKeyframe(180, duration: 1) }
+        }
+        let slope = (next.value(time: 1e-6).position - next.value(time: 0).position) * 1e6
+        precondition(abs(slope - 40) < 0.001)
+        clock = 0.1
+        jobs[0]()
+        precondition(abs(player.value.position - 104) < 1e-10)
+        player.stop()
+        precondition(cancellations == [0] && player.velocitySnapshot() == nil)
+    }
+
+    // An active timeline can outlive its scheduled tick. Its unsampled last
+    // frame owns a token which is released when stop() clears the timeline.
+    private static func checkRetiredTimelineRelease() {
+        var clock: Double = 0
+        var tick: (() -> Void)?
+        var releases = 0
+        var jobs = 0
+        var cancellations: [Int] = []
+        let player = KeyframePlayback(PlaybackLeaseValue(position: 0, token: nil),
+                                      now: { clock }, schedule: { callback in
+            let id = jobs
+            jobs += 1
+            tick = callback
+            return { cancellations.append(id) }
+        })
+        let newer = KeyframeTimeline(initialValue: PlaybackLeaseValue(position: 100, token: nil)) {
+            LinearKeyframe(PlaybackLeaseValue(position: 140, token: nil), duration: 1)
+        }
+        weak var observed: PlaybackReleaseToken?
+        do {
+            let resource = PlaybackReleaseToken()
+            observed = resource
+            player.play(KeyframeTimeline(initialValue: PlaybackLeaseValue(position: 0, token: nil)) {
+                LinearKeyframe(PlaybackLeaseValue(position: 10, token: resource), duration: 1)
+            }, repeating: false)
+        }
+        tick = nil
+        observed!.onRelease = { [weak player] in
+            releases += 1
+            player?.play(newer, repeating: false)
+        }
+        player.stop()
+        precondition(releases == 1 && observed == nil && player.value.position == 100)
+        precondition(jobs == 2 && cancellations == [0])
+        clock = 0.1
+        tick?()
+        precondition(abs(player.value.position - 104) < 1e-10)
+        player.stop()
+        precondition(cancellations == [0, 1] && player.velocitySnapshot() == nil)
+    }
+
     static func main() {
         var clock: TimeInterval = 0
         var callbacks: [() -> Void] = []
@@ -131,6 +228,8 @@ struct KeyframePlaybackLifecycleTest {
                 precondition(subject.velocitySnapshot() == nil)
             }
         }
-        print("KEYFRAME_PLAYBACK_LIFECYCLE_PASS stale=ignored repeat=sampled stop=cleared move=instant reentrant=protected cancel_reentry=play,stop")
+        checkOutgoingValueRelease()
+        checkRetiredTimelineRelease()
+        print("KEYFRAME_PLAYBACK_LIFECYCLE_PASS stale=ignored repeat=sampled stop=cleared move=instant reentrant=protected cancel_reentry=play,stop release_reentry=value,timeline")
     }
 }

@@ -33,9 +33,13 @@ final class KeyframePlayback<Value>: ObservableObject {
         generation &+= 1
         let token = generation
         let cancel = cancelTimer
-        cancelTimer = nil
-        displayedTime = 0
-        activeTimeline = nil
+        // A retired track can own arbitrary user values. Keep it alive until
+        // the property write has ended, so their deinits can reenter safely.
+        withExtendedLifetime(activeTimeline) {
+            cancelTimer = nil
+            displayedTime = 0
+            activeTimeline = nil
+        }
         cancel?()
         return token
     }
@@ -54,9 +58,14 @@ final class KeyframePlayback<Value>: ObservableObject {
         guard generation == token else { return }
         objectWillChange.send()
         guard generation == token else { return }
-        self.value = value
-        activeTimeline = timeline
-        displayedTime = time
+        // Assignment can release a user object's last reference. Complete
+        // this entire snapshot before releasing it: starting/stopping playback
+        // from its deinit must not overlap any of the property writes.
+        withExtendedLifetime((self.value, activeTimeline)) {
+            self.value = value
+            activeTimeline = timeline
+            displayedTime = time
+        }
     }
 
     func play(_ timeline: KeyframeTimeline<Value>, repeating: Bool) {
