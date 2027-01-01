@@ -9,7 +9,7 @@ import sys
 
 # Share the existing strict Mach-O path parser and dylib metadata parser.
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests/package"))
-from verify_providers import LEGACY_PLATFORM_KINDS, LOAD_KINDS, load_string, parse_macho, require
+from verify_providers import LEGACY_PLATFORM_KINDS, LOAD_KINDS, load_string, parse_macho, require, version
 
 LIBRARY = "libOmniKitOwnerSymbols26.dylib"
 CLIENT = "OwnerSymbolsContract.arm64.unsigned"
@@ -48,6 +48,10 @@ def verify_metadata(library_data, client_data):
     require(provider["minimum_os"] == "16.0" and provider["sdk"] == "26.5"
             and provider["platform"] == "ios" and not provider["rpaths"],
             "unexpected provider platform or runpath")
+    # The shared parser also serves re-export-only profiles with empty
+    # tables. This particular owner provider is expected to export values.
+    # A nonempty range alone does not validate the names or their behavior.
+    require(provider["export_trie_size"] > 0, "empty owner provider export trie")
     require(len(provider["dependencies"]) == len(NATIVE)
             and all(dep["kind"] == "LC_LOAD_DYLIB" for dep in provider["dependencies"])
             and {dep["path"] for dep in provider["dependencies"]} == NATIVE,
@@ -65,7 +69,15 @@ def verify_metadata(library_data, client_data):
             build.append((platform, minimum, sdk))
         elif kind in LOAD_KINDS:
             require(kind == 0xC, "non-ordinary client dependency")
-            deps.append(load_string(cmd, 24))
+            path = load_string(cmd, 24)
+            deps.append(path)
+            if path == IDENTITY:
+                # This is an exact build-recipe check, not a general
+                # loader compatibility rule for arbitrary libraries.
+                current, compatible = struct.unpack_from("<2I", cmd, 16)
+                require(version(current) == provider["install_id"]["current_version"]
+                        and version(compatible) == provider["install_id"]["compatibility_version"],
+                        "unexpected owner dependency version")
         elif kind == 0x8000001C:
             paths.append(load_string(cmd, 12))
     require(build == [(2, 0x00100000, 0x001A0500)], "expected iOS 16.0 / SDK 26.5")

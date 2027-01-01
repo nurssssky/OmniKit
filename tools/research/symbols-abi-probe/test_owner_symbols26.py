@@ -16,17 +16,18 @@ SPEC.loader.exec_module(VERIFIER)
 SCRIPT = HERE / "build-owner-symbols26.sh"
 
 
-def path_command(kind, name, dylib=True):
+def path_command(kind, name, dylib=True, versions=(0x10000, 0x10000)):
     size = 24 if dylib else 12
     string = name.encode() + b"\0"
     length = (size + len(string) + 7) & ~7
     command = struct.pack("<3I", kind, length, size)
     if dylib:
-        command += struct.pack("<3I", 0, 0x10000, 0x10000)
+        command += struct.pack("<3I", 0, *versions)
     return (command + string).ljust(length, b"\0")
 
 
-def synthetic_macho(provider, *, minimum=0x100000, identity=VERIFIER.IDENTITY, signed=False, extra=None):
+def synthetic_macho(provider, *, minimum=0x100000, identity=VERIFIER.IDENTITY, signed=False, extra=None,
+                    trie_size=1, owner_versions=(0x10000, 0x10000)):
     """Minimal synthetic headers to exercise only the verifier."""
     build = struct.pack("<6I", 0x32, 24, 2, minimum, 0x1A0500, 0)
     native = [path_command(0xC, name) for name in sorted(VERIFIER.NATIVE)]
@@ -34,10 +35,10 @@ def synthetic_macho(provider, *, minimum=0x100000, identity=VERIFIER.IDENTITY, s
         commands = [path_command(0xD, identity), build, *native]
         # The existing provider parser requires an in-range export trie.
         end = 32 + sum(map(len, commands)) + 16
-        commands.append(struct.pack("<4I", 0x80000033, 16, end, 1))
+        commands.append(struct.pack("<4I", 0x80000033, 16, end, trie_size))
         trailing = b"\0"
     else:
-        commands = [build, path_command(0xC, identity), *native,
+        commands = [build, path_command(0xC, identity, versions=owner_versions), *native,
                     path_command(0x8000001C, "@executable_path", dylib=False)]
         trailing = VERIFIER.MARKER
     if extra:
@@ -59,6 +60,15 @@ class MetadataTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "install identity"):
             VERIFIER.verify_metadata(synthetic_macho(True, identity="@rpath/Other.dylib"),
                                      synthetic_macho(False))
+
+    def test_rejects_empty_owner_export_table(self):
+        with self.assertRaisesRegex(ValueError, "empty owner provider export trie"):
+            VERIFIER.verify_metadata(synthetic_macho(True, trie_size=0), synthetic_macho(False))
+
+    def test_rejects_wrong_owner_dependency_version_fields(self):
+        for versions in ((0x20000, 0x10000), (0x10000, 0), (0x20000, 0x20000)):
+            with self.subTest(versions=versions), self.assertRaisesRegex(ValueError, "owner dependency version"):
+                VERIFIER.verify_metadata(synthetic_macho(True), synthetic_macho(False, owner_versions=versions))
 
     def test_rejects_wrong_deployment(self):
         with self.assertRaisesRegex(ValueError, "iOS 16.0"):
