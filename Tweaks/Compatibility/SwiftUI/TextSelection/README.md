@@ -20,12 +20,38 @@ initializer imports remain unresolved.
 
 The allowlist covers symbols emitted and used by a separate owner-controlled
 value client; it is not an asserted complete modern SDK ABI. Isolated Swift
-5.8 arm64 compile/link and owner-source Linux value tests passed. A modern
-SDK-built client and actual iOS runtime behavior still require verification;
-the experimental companion must not be treated as installed-app compatibility
-or native-equivalent selection.
+5.8 arm64 compile/link and owner-source Linux value tests passed.
+
+An owner-authorized iPad also passed the independent legacy-client value
+test against the two actual, byte-unchanged providers extracted from
+the opt-in package 0.0.1-138~textselection+debug (SHA-256
+2df6ae40bac4a73162f8cf8425e7994a55cdbf97782c9e2bc7cb842d93ed0dd0).
+The two adjacent libraries retained their ordinary own @rpath identities
+and original package signatures. The client had exactly 38 companion
+and 8 Core two-level imports, with 6 companion-to-Core RangeSet imports.
+The native invocation exited successfully and emitted:
+
+```text
+TEXT_SELECTION_VALUE_CLIENT_PASS insertion=empty single=unicode multi=disjoint hash=consistent copy=preserved
+```
+
+This verifies the opt-in providers' value/link contract for this owned
+legacy-compiled fixture only. It does not establish a modern SDK-built
+client ABI, native TextField or TextEditor selection bindings, actual app
+launch, installed-package behavior, or native affinity equivalence. The
+experimental companion remains opt-in.
 
 Host test: tests/swiftui/test-textselection-host.sh.
-Explicit link test: tests/swiftui/test-textselection-link.sh <staged-libraries>.
-The latter builds independently linked owner client and inspects exact
-provider identities; it does not install or execute an iOS binary.
+Explicit link test: tests/swiftui/test-textselection-link.sh <staged-libraries>
+[<new-output-directory>].
+The latter builds an independently linked owner client and checks exact
+provider bindings; it does not install, sign or execute an iOS binary.
+With a second argument, it retains the unsigned ARM64
+TextSelectionValueClient.arm64.unsigned, both byte-exact own provider
+dylibs, and a relative-path sha256.txt manifest in a fresh directory
+outside the checkout and staged libraries. The parent must already exist;
+the destination must not exist, including an empty directory or symlink.
+No existing file is replaced. Omitting the second argument retains the
+original temporary-build cleanup behavior. Keep the two original dylib
+names adjacent to the client for any separately authorized native
+verification; no system library replacement or loader override is needed.
