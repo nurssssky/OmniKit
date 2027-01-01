@@ -13,8 +13,21 @@ build() {
     fi
 }
 check_default() {
-    if nm -gU "$module/.theos/obj/debug/libswiftObservation.dylib" | grep -q '\$s11Observation12Observations'; then
+    # A failed nm command is not evidence that the default export is absent.
+    # The temporary build log can be reused after a successful build.
+    if ! nm -gU "$module/.theos/obj/debug/libswiftObservation.dylib" >"$log"; then
+        echo 'FAIL: could not read default Observation exports' >&2
+        exit 1
+    fi
+    if ! grep -q '[^[:space:]]' "$log"; then
+        echo 'FAIL: empty default Observation export listing' >&2
+        exit 1
+    fi
+    if grep -q '\$s11Observation12Observations' "$log"; then
         echo 'FAIL: async Observation present in default build' >&2
+        exit 1
+    elif [ "$?" -ne 1 ]; then
+        echo 'FAIL: could not search default Observation exports' >&2
         exit 1
     fi
 }
