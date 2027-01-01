@@ -9,23 +9,27 @@ extension CGRect {
     }
 }
 
+private struct ScrollVisibilityModifier: ViewModifier {
+    let minimum: Double
+    let action: (Bool) -> Void
+    @State private var delivery = ScrollVisibilityDelivery()
+
+    func body(content: Content) -> some View {
+        content.background(ScrollAttachment(
+            initial: (), observesChanges: true, inContent: true,
+            restore: { _, _ in delivery.detach(action: action) }
+        ) { scroll, marker, _ in
+            let frame = marker.convert(marker.bounds, to: scroll)
+            delivery.observe(frame.isVisible(in: scroll.bounds, threshold: minimum), action: action)
+        })
+    }
+}
+
 public extension View {
     func onScrollVisibilityChange(
         threshold: Double = 0.5,
         _ action: @escaping (Bool) -> Void
     ) -> some View {
-        let minimum = min(1, max(0, threshold))
-        return background(ScrollAttachment(
-            initial: Optional<Bool>.none, observesChanges: true, inContent: true,
-            restore: { _, visible in
-                if visible == true { DispatchQueue.main.async { action(false) } }
-            }
-        ) { scroll, marker, previous in
-            let frame = marker.convert(marker.bounds, to: scroll)
-            let visible = frame.isVisible(in: scroll.bounds, threshold: minimum)
-            guard previous != visible else { return }
-            previous = visible
-            action(visible)
-        })
+        modifier(ScrollVisibilityModifier(minimum: min(1, max(0, threshold)), action: action))
     }
 }
