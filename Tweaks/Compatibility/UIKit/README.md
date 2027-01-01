@@ -56,7 +56,13 @@ packages.
 - `UIUpdateLink` drives handlers via `CADisplayLink` rather than iOS 18's
   phase-ordered UI update scheduler, so all registered phases run together on
   each display-link tick and `UIUpdateInfo` derives timestamps from
-  `CADisplayLink.timestamp` / `targetTimestamp`.
+  `CADisplayLink.timestamp` / `targetTimestamp`. A view-based link keeps a weak
+  reference to its view and dispatches actions only while it belongs to a
+  non-hidden window; detach/hide stops actions without changing the requested
+  enabled state, reattach/show resumes them, and a released view stops its
+  display link. The adapter may still poll display ticks while a live view is
+  detached/hidden; it does not reproduce passive update observation, scene
+  activation, display retargeting, or native update phases.
 - `UITab` stores metadata and resolves `viewController` lazily from its
   provider, without modifying iOS 16 `UITabBarController` layout.
 - `UITextSelectionDisplayInteraction` positions only caller-supplied views
@@ -83,13 +89,20 @@ THEOS=/path/to/theos bash tests/uikit/test-host-link.sh path/to/package.deb
 ```
 
 This test never signs, installs, runs, or contacts a device. It compiles and
-ordinarily links two owned arm64 iOS 16 clients:
+ordinarily links three owned arm64 iOS 16 clients:
 
 - `TextSelectionGeometryClient.m` includes the adapter's own class implementation
   and supplies deterministic public UIKit text-input geometry. It must not also
   link the package implementation of the class. Its runtime assertions cover
   converted caret/highlight geometry, update coalescing, disjoint/invalid/absent
   selection, activation, replacement, and clean detachment.
+- `UpdateLinkVisibilityClient.m` includes the owned update-link implementation
+  and links the existing phase implementation separately. It supplies a real
+  view/window hierarchy with a controlled visibility getter and drives the
+  shared dispatch path without depending on refresh timing. Its runtime
+  assertions check detached/hidden, visible, reattached and released views,
+  disable/reenable, generic factory behavior and reentrant detachment.
+  It must not also link the package implementation of those classes.
 - `UIKitClient.swift` uses a host-link-only compilation branch to invoke the
   **same** layout-direction regression as its full owned client. The host test
   builds the real source import modules using the configured iOS 16.5 SDK and
@@ -100,6 +113,6 @@ ordinarily links two owned arm64 iOS 16 clients:
 
 The full `test-packaged-device.sh` still exercises its existing suite and the
 layout-direction regression when run in an authorized environment. The
-separate selection fixture and both runtime assertions require their own
-ordinary authorized iOS execution; the host-link PASS is not a runtime or
-visual verification.
+separate selection/update-link fixtures and the native RTL regression require
+ordinary authorized iOS execution; the host-link PASS is not a runtime or visual
+verification.

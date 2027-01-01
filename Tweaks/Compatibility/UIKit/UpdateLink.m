@@ -64,6 +64,7 @@ typedef void (^OmniKitUpdateLinkHandler)(id updateLink, id updateInfo);
 - (void)addActionWithTarget:(id)target selector:(SEL)selector;
 - (nullable id)currentUpdateInfo;
 - (void)_handleDisplayLink:(CADisplayLink *)link;
+- (void)_dispatchUpdateInfo:(UIUpdateInfo *)info;
 - (instancetype)init NS_UNAVAILABLE;
 + (instancetype)new NS_UNAVAILABLE;
 @end
@@ -84,6 +85,8 @@ typedef void (^OmniKitUpdateLinkHandler)(id updateLink, id updateInfo);
     CADisplayLink *_displayLink;
     NSMutableArray<OmniKitUpdateActionEntry *> *_actions;
     UIUpdateInfo *_currentInfo;
+    __weak UIView *_trackedView;
+    BOOL _tracksViewVisibility;
 }
 
 - (instancetype)_initInternal {
@@ -105,8 +108,10 @@ typedef void (^OmniKitUpdateLinkHandler)(id updateLink, id updateInfo);
 }
 
 + (UIUpdateLink *)updateLinkForView:(UIView *)view {
-    (void)view;
-    return [[UIUpdateLink alloc] _initInternal];
+    UIUpdateLink *link = [[UIUpdateLink alloc] _initInternal];
+    link->_tracksViewVisibility = YES;
+    link->_trackedView = view;
+    return link;
 }
 
 + (UIUpdateLink *)updateLinkForWindowScene:(UIWindowScene *)windowScene actionHandler:(OmniKitUpdateLinkHandler)handler {
@@ -134,7 +139,9 @@ typedef void (^OmniKitUpdateLinkHandler)(id updateLink, id updateInfo);
 }
 
 - (void)_ensureDisplayLink {
-    if (_displayLink) {
+    // A released view cannot reattach. Keep the requested enabled value but
+    // do not create an orphan display link. Non-view factories are unchanged.
+    if (_displayLink || (_tracksViewVisibility && !_trackedView)) {
         return;
     }
     OmniKitUpdateLinkTarget *target = [[OmniKitUpdateLinkTarget alloc] init];
@@ -186,14 +193,48 @@ typedef void (^OmniKitUpdateLinkHandler)(id updateLink, id updateInfo);
     return _currentInfo;
 }
 
+- (BOOL)_prepareActionDispatch {
+    if (!_enabled) {
+        return NO;
+    }
+    if (!_tracksViewVisibility) {
+        return YES;
+    }
+    UIView *view = _trackedView;
+    if (!view) {
+        // Unlike a detached live view, a released view can never reattach.
+        [_displayLink invalidate];
+        _displayLink = nil;
+        return NO;
+    }
+    UIWindow *window = [view isKindOfClass:UIWindow.class] ? (UIWindow *)view : view.window;
+    // UIUpdateLink associates view updates with a visible window. Use only
+    // public legacy UIKit properties; a live detached/hidden view can later
+    // become eligible again without changing the caller's enabled setting.
+    return window != nil && !window.isHidden;
+}
+
 - (void)_handleDisplayLink:(CADisplayLink *)link {
     if (!_enabled || link != _displayLink) {
         return;
     }
-    UIUpdateInfo *info = [[UIUpdateInfo alloc] initWithDisplayLink:link];
+    if (![self _prepareActionDispatch]) {
+        return;
+    }
+    [self _dispatchUpdateInfo:[[UIUpdateInfo alloc] initWithDisplayLink:link]];
+}
+
+- (void)_dispatchUpdateInfo:(UIUpdateInfo *)info {
+    if (![self _prepareActionDispatch]) {
+        return;
+    }
     _currentInfo = info;
     NSArray<OmniKitUpdateActionEntry *> *snapshot = [_actions copy];
     for (OmniKitUpdateActionEntry *entry in snapshot) {
+        // A handler may detach its view or disable the link during dispatch.
+        if (![self _prepareActionDispatch]) {
+            break;
+        }
         if (entry.handler) {
             entry.handler(self, info);
         } else if (entry.selector) {

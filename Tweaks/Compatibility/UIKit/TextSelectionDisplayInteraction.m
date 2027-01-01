@@ -271,13 +271,27 @@ static BOOL OmniSelectionAttach(UIView *view, UIView *host) {
     // show its frame if the valid rectangles actually occupy one continuous
     // band; otherwise keep the highlight hidden rather than drawing a false
     // bounding box. Ignore zero-area selection boundary rectangles.
-    CGRect highlight = CGRectNull;
-    BOOL continuousBand = YES;
+    NSMutableArray<NSValue *> *bandRects = [NSMutableArray array];
     for (UITextSelectionRect *selection in [input selectionRectsForRange:range]) {
         CGRect rect = OmniSelectionConvert(selection.rect, source, host);
-        if (CGRectIsNull(rect)) {
-            continue;
+        if (!CGRectIsNull(rect)) {
+            [bandRects addObject:[NSValue valueWithCGRect:rect]];
         }
+    }
+    // UITextInput does not specify spatial order for its selection rects.
+    // Merge left-to-right so a bridge arriving later cannot be mistaken for
+    // a permanent gap. Validation and the same-band tolerance stay unchanged.
+    [bandRects sortUsingComparator:^NSComparisonResult(NSValue *left, NSValue *right) {
+        CGFloat leftX = CGRectGetMinX(left.CGRectValue);
+        CGFloat rightX = CGRectGetMinX(right.CGRectValue);
+        if (leftX < rightX) { return NSOrderedAscending; }
+        if (leftX > rightX) { return NSOrderedDescending; }
+        return NSOrderedSame;
+    }];
+    CGRect highlight = CGRectNull;
+    BOOL continuousBand = YES;
+    for (NSValue *value in bandRects) {
+        CGRect rect = value.CGRectValue;
         if (!CGRectIsNull(highlight) &&
             (fabs(CGRectGetMinY(rect) - CGRectGetMinY(highlight)) > 0.5 ||
              fabs(CGRectGetMaxY(rect) - CGRectGetMaxY(highlight)) > 0.5 ||

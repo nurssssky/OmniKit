@@ -51,19 +51,32 @@
 @end
 
 // A real public UIKit text field supplies deterministic public UITextInput
-// geometry. This avoids dependence on fonts, responder state, or an active app.
+// geometry. Let UIKit use its own positions/ranges during ordinary field work;
+// only the owned interaction's synthetic geometry is under test.
 @interface FixtureTextField : UITextField
-@property (nonatomic, strong) UITextRange *fixtureRange;
-@property (nonatomic) NSUInteger caretReads;
+@property (nonatomic, strong, nullable) UITextRange *fixtureRange;
+@property (nonatomic) BOOL fixtureSelectionEnabled;
 @property (nonatomic) BOOL disjointSelection;
+@property (nonatomic) BOOL unorderedBand;
+@property (nonatomic) BOOL sameBandGap;
 @property (nonatomic) BOOL invalidCaret;
 @end
 @implementation FixtureTextField
-- (UITextRange *)selectedTextRange { return self.fixtureRange; }
-- (void)setSelectedTextRange:(UITextRange *)range { self.fixtureRange = range; }
+- (UITextRange *)selectedTextRange {
+    return self.fixtureSelectionEnabled ? self.fixtureRange : super.selectedTextRange;
+}
+- (void)setSelectedTextRange:(UITextRange *)range {
+    if (self.fixtureSelectionEnabled && (!range || [range isKindOfClass:FixtureRange.class])) {
+        self.fixtureRange = range;
+    } else {
+        [super setSelectedTextRange:range];
+    }
+}
 - (UIView *)textInputView { return self; }
 - (CGRect)caretRectForPosition:(UITextPosition *)position {
-    self.caretReads++;
+    if (![position isKindOfClass:FixturePosition.class]) {
+        return [super caretRectForPosition:position];
+    }
     if (self.invalidCaret) {
         return CGRectNull;
     }
@@ -71,29 +84,72 @@
     return CGRectMake(x, 8, 2, 15);
 }
 - (NSArray<UITextSelectionRect *> *)selectionRectsForRange:(UITextRange *)range {
+    if (![range isKindOfClass:FixtureRange.class]) {
+        return [super selectionRectsForRange:range];
+    }
     CGFloat first = [(FixturePosition *)range.start x];
     CGFloat last = [(FixturePosition *)range.end x];
     if (self.disjointSelection) {
         return @[[FixtureSelectionRect withRect:CGRectMake(first, 8, 10, 15)],
                  [FixtureSelectionRect withRect:CGRectMake(last - 10, 30, 10, 15)]];
     }
+    if (self.sameBandGap) {
+        return @[[FixtureSelectionRect withRect:CGRectMake(last - 10, 8, 10, 15)],
+                 [FixtureSelectionRect withRect:CGRectMake(first, 8, 10, 15)]];
+    }
+    if (self.unorderedBand) {
+        // The middle bridge arrives last. Null and zero-width markers are
+        // still ignored by the existing geometry validity policy.
+        return @[[FixtureSelectionRect withRect:CGRectMake(first, 8, 10, 15)],
+                 [FixtureSelectionRect withRect:CGRectNull],
+                 [FixtureSelectionRect withRect:CGRectMake(first + 20, 8, last - first - 20, 15)],
+                 [FixtureSelectionRect withRect:CGRectMake(first + 10, 8, 0, 15)],
+                 [FixtureSelectionRect withRect:CGRectMake(first + 10, 8, 10, 15)]];
+    }
     return @[[FixtureSelectionRect withRect:CGRectMake(first, 8, last - first, 15)]];
 }
 @end
 
+// Count only the owned interaction's layouts, not text-field caret queries
+// that UIKit itself may perform while constructing or laying out a field.
+@interface FixtureInteraction : UITextSelectionDisplayInteraction
+@property (nonatomic) NSUInteger managedLayouts;
+@end
+@implementation FixtureInteraction
+- (void)layoutManagedSubviews {
+    self.managedLayouts++;
+    [super layoutManagedSubviews];
+}
+@end
+
 static void runMainQueue(void) {
-    [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.03]];
+    // A sentinel after the requests verifies they have actually had a chance
+    // to execute. The deadline bounds failure on a non-running main queue.
+    __block BOOL drained = NO;
+    dispatch_async(dispatch_get_main_queue(), ^{ drained = YES; });
+    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:1.0];
+    while (!drained && [deadline timeIntervalSinceNow] > 0) {
+        [NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:deadline];
+    }
+    assert(drained);
 }
 
 int main(void) {
     @autoreleasepool {
-        UIView *host = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 240, 150)];
+        // The public UIView rectangle conversion is documented for views in
+        // the same UIWindow. An owned, hidden window suffices; no appearance,
+        // keyboard, actual selection gesture, or active scene is needed.
+        UIWindow *window = [[UIWindow alloc] initWithFrame:CGRectMake(0, 0, 240, 150)];
+        UIView *host = [[UIView alloc] initWithFrame:window.bounds];
         FixtureTextField *input = [[FixtureTextField alloc] initWithFrame:CGRectMake(20, 30, 180, 90)];
+        [window addSubview:host];
         [host addSubview:input];
+        assert(host.window == window && input.window == window);
+        input.fixtureSelectionEnabled = YES;
         input.fixtureRange = [FixtureRange from:10 to:10];
 
-        UITextSelectionDisplayInteraction *interaction =
-            [[UITextSelectionDisplayInteraction alloc] initWithTextInput:input delegate:nil];
+        FixtureInteraction *interaction =
+            [[FixtureInteraction alloc] initWithTextInput:input delegate:nil];
         UIView *cursor = [[UIView alloc] init];
         UIView *highlight = [[UIView alloc] init];
         UIView *leading = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 6, 8)];
@@ -110,11 +166,11 @@ int main(void) {
         // Two requests while pending are one layout. Any older request from
         // attaching is invalidated by the direct layout above.
         input.fixtureRange = [FixtureRange from:22 to:22];
-        input.caretReads = 0;
+        interaction.managedLayouts = 0;
         [interaction setNeedsSelectionUpdate];
         [interaction setNeedsSelectionUpdate];
         runMainQueue();
-        assert(input.caretReads == 1);
+        assert(interaction.managedLayouts == 1);
         assert(CGRectEqualToRect(cursor.frame, CGRectMake(42, 38, 2, 15)));
 
         // Range-based highlight and handles use the text-input coordinate view,
@@ -127,6 +183,16 @@ int main(void) {
         assert(CGPointEqualToPoint(trailing.center, CGPointMake(71, 53)));
         assert(CGSizeEqualToSize(leading.bounds.size, CGSizeMake(6, 8)));
 
+        // An out-of-order same-line band must merge to the same highlight.
+        input.unorderedBand = YES;
+        [interaction layoutManagedSubviews];
+        assert(!highlight.hidden && CGRectEqualToRect(highlight.frame, CGRectMake(30, 38, 40, 15)));
+        input.unorderedBand = NO;
+        // A genuine horizontal gap remains hidden after sorting.
+        input.sameBandGap = YES;
+        [interaction layoutManagedSubviews];
+        assert(highlight.hidden && !leading.hidden && !trailing.hidden);
+        input.sameBandGap = NO;
         // The adapter must not paint an inaccurate disjoint selection box.
         input.disjointSelection = YES;
         [interaction layoutManagedSubviews];
@@ -145,14 +211,14 @@ int main(void) {
 
         // Deactivation cancels a queued update; reactivation samples anew.
         input.fixtureRange = [FixtureRange from:40 to:40];
-        input.caretReads = 0;
+        interaction.managedLayouts = 0;
         [interaction setNeedsSelectionUpdate];
         interaction.activated = NO;
         runMainQueue();
-        assert(input.caretReads == 0 && cursor.hidden);
+        assert(interaction.managedLayouts == 0 && cursor.hidden);
         interaction.activated = YES;
         runMainQueue();
-        assert(input.caretReads == 1 && !cursor.hidden);
+        assert(interaction.managedLayouts == 1 && !cursor.hidden);
 
         UIView *replacement = [[UIView alloc] init];
         interaction.cursorView = replacement;
@@ -163,13 +229,17 @@ int main(void) {
         UIView *other = [[UIView alloc] init];
         [other addSubview:replacement];
         [interaction setNeedsSelectionUpdate];
-        input.caretReads = 0;
+        interaction.managedLayouts = 0;
         [host removeInteraction:interaction];
         runMainQueue();
-        assert(interaction.view == nil && input.caretReads == 0);
+        assert(interaction.view == nil && interaction.managedLayouts == 0);
         assert(replacement.superview == other);
         assert(highlight.superview == nil && leading.superview == nil && trailing.superview == nil);
+        assert(host.window == window && input.window == window);
+        input.fixtureSelectionEnabled = NO;
+        input.fixtureRange = nil;
         puts("UIKIT_SELECTION_GEOMETRY_PASS caret=translated range=translated coalesced=1 invalid=hidden detached=clean");
+        puts("UIKIT_SELECTION_BAND_PASS unordered=merged sameBandGap=hidden multiline=hidden");
     }
     return 0;
 }

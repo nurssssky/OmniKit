@@ -38,6 +38,24 @@ diff -u <(sort -u "$module/exports.txt") "$work/exports"
     -framework CoreGraphics -lSystem -lobjc -o "$work/TextSelectionGeometryClient"
 grep -Fxq '_OBJC_CLASS_$_UITextSelectionDisplayInteraction' "$work/exports"
 
+# UIUpdateLink has its own deterministic direct-source dispatcher fixture.
+# Link its owning phase implementation separately, never the duplicate package
+# classes. As with the selection client, do not run the executable here.
+"$bin/clang" -target arm64-apple-ios16.0 -isysroot "$sdk" -fobjc-arc -O2 \
+    -Wall -Wextra -Werror -c "$here/UpdateLinkVisibilityClient.m" \
+    -o "$work/UpdateLinkVisibilityClient.o"
+"$bin/clang" -target arm64-apple-ios16.0 -isysroot "$sdk" -fobjc-arc -O2 \
+    -Wall -Wextra -Werror -c "$module/UpdateActionPhase.m" \
+    -o "$work/UpdateActionPhase.o"
+"$ld" -arch arm64 -platform_version ios 16.0 16.5 -syslibroot "$sdk" \
+    "$work/UpdateLinkVisibilityClient.o" "$work/UpdateActionPhase.o" \
+    -framework UIKit -framework Foundation -framework QuartzCore -framework CoreGraphics \
+    -lSystem -lobjc -o "$work/UpdateLinkVisibilityClient"
+for symbol in UIUpdateLink UIUpdateInfo UIUpdateActionPhase; do
+    grep -Fxq "_OBJC_CLASS_\$_$symbol" "$work/exports"
+done
+echo 'UIKIT_UPDATE_LINK_VISIBILITY_HOST_LINK_PASS updateLink=linked runtime=not-run'
+
 # Build real import modules from the same existing source as the provider. The
 # complete configured compiler resource directory supplies Clang and API notes;
 # the module cache is private to this host-only test.
