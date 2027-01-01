@@ -153,8 +153,28 @@ public struct RangeSet<Bound: Comparable> {
         @usableFromInline
         internal init(_unorderedRanges: [Range<Bound>]) {
             self._storage = []
+            // Most selections arrive in order. Don't copy them just to sort;
+            // empty ranges neither break the order nor belong in a sort.
+            var ordered = _unorderedRanges
+            var previous: Bound?
             for range in _unorderedRanges where !range.isEmpty {
-                _insert(contentsOf: range)
+                if let previous, range.lowerBound < previous {
+                    ordered = _unorderedRanges.filter { !$0.isEmpty }
+                    ordered.sort { $0.lowerBound < $1.lowerBound }
+                    break
+                }
+                previous = range.lowerBound
+            }
+            guard previous != nil else { return }
+
+            for range in ordered where !range.isEmpty {
+                if let last = _storage.last, range.lowerBound <= last.upperBound {
+                    if last.upperBound < range.upperBound {
+                        _storage[_storage.count - 1] = last.lowerBound..<range.upperBound
+                    }
+                } else {
+                    _storage.append(range)
+                }
             }
         }
 

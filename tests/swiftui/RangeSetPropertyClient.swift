@@ -205,5 +205,38 @@ struct RangeSetPropertyClient {
         difference("after", left, [(upper + 1)..<(upper + 2)], left, comparisonLimit: 8)
         difference("after-touching", left, [upper..<(upper + 1)], left, comparisonLimit: 8)
         check(comparisonFailures.isEmpty, "subtracting linear comparison budget: \(comparisonFailures)")
+
+        // Count only construction, separately from building the input and
+        // checking its value. This is a backport performance bound, not a
+        // complexity promise made by the public initializer.
+        func construction(_ label: String, _ input: [Range<Int>],
+                          _ expected: [Range<Int>], limit: Int) {
+            let counted = input.map { Counted(value: $0.lowerBound)..<Counted(value: $0.upperBound) }
+            Counted.comparisons = 0
+            let result = OmniKitRangeSetTypes.RangeSet(counted)
+            let count = Counted.comparisons
+            check(result.ranges.map { $0.lowerBound.value..<$0.upperBound.value } == expected, label)
+            print("RANGESET_INIT_COMPARISONS \(label) count=\(count) limit=\(limit)")
+            if count > limit { comparisonFailures.append("\(label): \(count) > \(limit)") }
+        }
+        let sorted = (0..<size).map { (4 * $0)..<(4 * $0 + 1) }
+        // An odd multiplier permutes all positions in this power-of-two fixture.
+        let permuted = (0..<size).map { sorted[($0 * 883) % size] }
+        let linearBudget = 8 * size
+        let sortBudget = 8 * size * 12 // 1 + log2(2048)
+        construction("ordered", sorted, sorted, limit: linearBudget)
+        construction("reverse", Array(sorted.reversed()), sorted, limit: sortBudget)
+        construction("permuted", permuted, sorted, limit: sortBudget)
+        let mixed = (0..<size).map { i -> Range<Int> in
+            let k = (i * 883) % size
+            return k % 4 == 0 ? k..<k : k..<(k + 2)
+        }
+        construction("overlap-adjacent-empty", mixed, [1..<(size + 1)], limit: sortBudget)
+        let emptyInputs = permuted.map { $0.lowerBound..<$0.lowerBound }
+        construction("all-empty-permuted", emptyInputs, [], limit: linearBudget)
+        construction("empty", [], [], limit: 0)
+        construction("single-empty", [3..<3], [], limit: 4)
+        construction("single", [3..<8], [3..<8], limit: 4)
+        check(comparisonFailures.isEmpty, "initializer comparison budget: \(comparisonFailures)")
     }
 }
