@@ -20,6 +20,12 @@ struct SwiftUIClient {
             return
         }
 
+        if CommandLine.arguments.dropFirst().first == "--navigation-item" {
+            verifyNavigationItemHosted()
+            print("SWIFTUI_NAVIGATION_ITEM_PACKAGED_COMPLETE")
+            return
+        }
+
         let leading = String(describing: ToolbarItemPlacement.topBarLeading)
         let navLeading = String(describing: ToolbarItemPlacement.navigationBarLeading)
         let trailing = String(describing: ToolbarItemPlacement.topBarTrailing)
