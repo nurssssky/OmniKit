@@ -242,6 +242,66 @@
       "notes": "Frozen package 133 name-level evidence. TextRenderer behavior and ABI are unverified. No per-symbol Sora SwiftUI survey is checked in; aggregate Sora counts cannot establish its coverage."
     },
     {
+      "id": "swiftui-experimental-exports-cloud-20270101-1",
+      "source_install_name": "/System/Library/Frameworks/SwiftUI.framework/SwiftUI",
+      "replacement_kind": "experimental separately linked SwiftUI API provider",
+      "target_os_profile": "iPadOS 16.7.16",
+      "architecture": "arm64",
+      "swift_abi_equivalence_verified": false,
+      "swiftui_integration_verified": false,
+      "native_import_redirection": false,
+      "normal_app_launch_verified": false,
+      "included_in_omnikit_deb": false,
+      "included_in_experimental_deb": true,
+      "dir": "Tweaks/Compatibility/SwiftUI",
+      "packaged_export_inventory": {
+        "verified_on": "2027-01-01",
+        "package_version": "0.0.1-1+debug",
+        "package_architecture": "iphoneos-arm64",
+        "package_sha256": "c642728fbda6d4ab737c458d274d401fd5c7151e9aac47ea95ff03ce34f1b92d",
+        "package_build_flags": [
+          "OMNIKIT_EXPERIMENTAL_COMPAT_LIBRARIES=1",
+          "OMNIKIT_EXPERIMENTAL_UIKIT=1"
+        ],
+        "provider_path": "var/jb/Library/OmniKit/libOmniKitSwiftUI.dylib",
+        "provider_install_name": "@rpath/libOmniKitSwiftUI.dylib",
+        "provider_sha256": "3fd00e1c5b002aaa9a26096a32520ea623b68136c8a109da654b462de24917c0",
+        "declared_names": 1509,
+        "defined_external_names": 1509,
+        "export_trie_names": 1509,
+        "declared_missing": 0,
+        "undeclared_exports": 0,
+        "scope": "Exact name-set comparison of the extracted arm64 provider using llvm-nm --arch=arm64 -gUj and llvm-objdump --macho --exports-trie. No runtime execution or binding test.",
+        "source_base_commit": "cf7f098dbf9ea3bbb0196416545795b76c87b202",
+        "source_base_published_equivalent": "aee35c452d7d3d23d36858144739105039cfedd7",
+        "built_source_tree": "14db614ef996d17c9f0a1d7b87990ff70e36778f"
+      },
+      "claude_previously_unresolved_name_coverage": {
+        "survey": "docs/research/claude-ios16-imports-2026-12-06.json",
+        "surveyed_strong": 627,
+        "matched_strong": 583,
+        "unmatched_strong": 44,
+        "surveyed_weak_only": 174,
+        "matched_weak_only": 4,
+        "unmatched_weak_only": 170,
+        "text_rendering_subset": {
+          "selection": "Previously unresolved names containing TextRenderer, TextAttribute, TextProxy, 4TextV6Layout, 4TextV9LayoutKey, 4TextV15customAttribute, textBaseline, or textRenderer.",
+          "surveyed_strong": 34,
+          "matched_strong": 34,
+          "surveyed_weak_only": 0,
+          "matched_weak_only": 0,
+          "baseline_helper": "_omnikit_textBaseline is a defined private text symbol, not an external export or unresolved import."
+        },
+        "scope": "Historical survey of previously unresolved SwiftUI names, compared with package 133 exports only. Matching does not establish two-level binding, ABI, correct rendering, or app launch."
+      },
+      "evidence": [
+        "Tweaks/Compatibility/SwiftUI/exports.txt",
+        "docs/research/claude-ios16-imports-2026-12-06.json",
+        "docs/research/claude-requirements.json"
+      ],
+      "notes": "Cloud package counter restarted at 1; do not treat it as an upgrade over package 133. The isolated built tree includes TextRenderer character-index correction and the experimental invalidatable-content source and fixture. All 1509 declared names exactly match both extracted nlist and export trie; UIKit provider also matches 99 names. Historical survey matching, not modern client ABI or device behavior. Source-linked owned TextRenderer client compiled and linked for iOS16; runtime and independent modern SDK linkage remain unverified. Historical package 133 record retained."
+    },
+    {
       "id": "symbols-claude-main",
       "source_install_name": "/System/Library/Frameworks/Symbols.framework/Symbols",
       "replacement_kind": "packaged adapter with observed Swift types",

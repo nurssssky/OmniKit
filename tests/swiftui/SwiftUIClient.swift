@@ -233,6 +233,8 @@ struct SwiftUIClient {
         verifyKeyPresses()
         verifySearch()
         verifyControlStyles()
+        verifyTextRenderer()
+        verifyInvalidatableContent()
         verifyResourcesAndGeometry()
         verifyToolbar(ToolbarItem { Text("ordinary") }, ToolbarItem(id: "test") { Text("custom") })
     }

@@ -88,13 +88,15 @@ struct TextTypesetter: Equatable {
                 baseline = Swift.min(lastBaseline, prior.origin.y + ceil(metrics.descent + metrics.leading + spacing + ascent))
             }
             let final = lines.count + 1 == limit || baseline >= lastBaseline - 0.5
+            var characterIndexOffset = 0
             if (final && offset + count < source.length) || extent - CTLineGetTrailingWhitespaceWidth(line) > width + 0.5 {
                 line = truncated(line, at: offset, width: width)
+                characterIndexOffset = offset
                 clipped = true
             }
             let origin = CGPoint(x: CTLineGetPenOffsetForFlush(line, flush, width), y: baseline)
             let runs = (CTLineGetGlyphRuns(line) as? [CTRun] ?? []).map {
-                Text.Layout.Run(glyphs: $0, text: source, origin: origin)
+                Text.Layout.Run(glyphs: $0, text: source, characterIndexOffset: characterIndexOffset, origin: origin)
             }
             lines.append(Text.Layout.Line(line: line, runs: runs, origin: origin))
             offset += count

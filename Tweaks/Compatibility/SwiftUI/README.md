@@ -1,7 +1,38 @@
 # SwiftUI compatibility adapters
 
 This experimental arm64 library provides SwiftUI compatibility entry points
-missing on iOS 16:
+missing on iOS 16. The following list is a historical overview; consult the
+current implementation and test fixture before relying on its individual
+fallback descriptions.
+
+## Verification status (2027-01-01)
+
+Package `0.0.1-133+debug` built with the experimental compatibility and UIKit
+flags. The extracted SwiftUI provider contains exactly 1,506 declared exports;
+all 34 previously missing strong text-rendering names from the historical
+Claude survey are present. This is name-level coverage, not verification of
+modern SDK ABI, rendering behavior, native two-level binding or app launch.
+See `docs/research/adapter-catalog.json` for the frozen evidence.
+The independently rebuilt cloud package `0.0.1-1+debug` (counter restarted)
+with the character-index fix and invalidatable content has exactly 1,509
+exports in both the extracted symbol table and export trie. Historical
+strong survey matching is 583/627 (44 remain); the SDK/client and device
+runtime gates still apply. The cloud counter is not an upgrade version.
+
+The TextRenderer implementation exposes layout, line, run and glyph
+collections, custom attributes, measurement and drawing. The focused owned
+client exercises real rendering, state, attributes, wrapping and baselines;
+its runtime and modern SDK linkage require a subsequent verified device run.
+
+The experimental `View.invalidatableContent(_:)` and
+`RedactionReasons.invalidated` bridge uses a compatibility-only marker and
+conditional opacity when that marker is the sole redaction reason. Native
+placeholder/privacy behavior is preserved; nested opt-in content is styled
+once. It does not claim the newer OS's raw marker value, WidgetKit lifecycle,
+or ability to undo ancestor opacity for individual descendants. The owned
+client tests restoration and untouched siblings; device behavior is unverified.
+
+## Historical adapter overview
 
 - `ContentTransition.symbolEffect` (`SymbolContentTransition.swift`): automatic
   effects degrade to `.identity` and all others to `.opacity` because SwiftUI
@@ -135,6 +166,9 @@ missing on iOS 16:
 
 Symbol aliases are declared explicitly in `aliases.txt`.
 
-`tests/swiftui/test-packaged-device.sh` verifies explicit linkage (261 exports)
-and runtime checks on `iPad6,4` (`iPadOS 16.7.16`). No third-party app launch
-or full iOS 18 ABI equivalence is claimed.
+`tests/swiftui/test-packaged-device.sh` checks explicit package export/name
+binding and runs the owned client on `iPad6,4` (`iPadOS 16.7.16`) when the
+required SDK, compiler and authorized device are available. With
+`OMNIKIT_SWIFTUI_LINK_ONLY=1` it performs only host linkage checks, without
+SSH; this cannot establish runtime behavior. No third-party app launch or
+full iOS 18 ABI equivalence is claimed.

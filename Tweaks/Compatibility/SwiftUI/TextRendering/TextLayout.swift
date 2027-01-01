@@ -63,6 +63,7 @@ public extension Text {
         public struct Run: RandomAccessCollection, Equatable {
             let glyphs: CTRun
             let text: NSAttributedString
+            let characterIndexOffset: Int
             var origin: CGPoint
             public var startIndex: Int { 0 }
             public var endIndex: Int { CTRunGetGlyphCount(glyphs) }
@@ -128,7 +129,13 @@ public extension Text {
                 guard range.length > 0 else { return [] }
                 var values = [CFIndex](repeating: 0, count: range.length)
                 CTRunGetStringIndices(run.glyphs, range, &values)
-                return values.map { CharacterIndex(value: $0) }
+                // Runs from a reshaped truncation candidate refer to its
+                // suffix string, not to the full resolved text. Preserve
+                // unmappable indices from Core Text instead of rebasing them.
+                return values.map { index in
+                    let isSourceIndex = index >= 0 && index < run.text.length - run.characterIndexOffset
+                    return CharacterIndex(value: isSourceIndex ? index + run.characterIndexOffset : index)
+                }
             }
         }
     }

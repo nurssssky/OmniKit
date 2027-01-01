@@ -5,6 +5,18 @@ export LC_ALL=C
 here=$(cd "$(dirname "$0")" && pwd)
 source "$here/../../Tweaks/Compatibility/Concurrency/toolchain.sh"
 package=${1:?Supply the libraries-only package}
+# Run compile, link and exact package ABI checks on the host without SSH.
+# Runtime PASS markers require the default mode and an authorized owned device.
+link_only=${OMNIKIT_SWIFTUI_LINK_ONLY:-0}
+[[ $link_only == 0 || $link_only == 1 ]] || { echo 'OMNIKIT_SWIFTUI_LINK_ONLY must be 0 or 1' >&2; exit 2; }
+[[ -f "$modern_sdk/SDKSettings.json" && -d "$swift_resources" ]] || {
+    echo 'Missing authorized modern iOS SDK / Swift resources; set OMNIKIT_DARWIN_BUNDLE.' >&2
+    exit 2
+}
+command -v "${OMNIKIT_SWIFT6:-swiftc}" >/dev/null || {
+    echo 'Missing modern Swift compiler; set OMNIKIT_SWIFT6.' >&2
+    exit 2
+}
 tablet=${2:-root@192.168.0.190}
 ssh_opts=(-o BatchMode=yes -o ConnectTimeout=6 -o ServerAliveInterval=1 -o ServerAliveCountMax=30)
 [[ -f "$HOME/.ssh/ipad" ]] && ssh_opts+=(-i "$HOME/.ssh/ipad")
@@ -40,7 +52,7 @@ swiftc_bin="$THEOS/toolchain/linux/iphone/bin/swiftc"
     -emit-module-path "$work/LazyClientTypes.swiftmodule" \
     -emit-module-interface-path "$work/interfaces/LazyClientTypes.swiftinterface" \
     "$here/../../Tweaks/Compatibility/SwiftUI/LazyState.swift"
-compile_client 18.0 -Onone -I "$work/interfaces" -whole-module-optimization "$here/"{SwiftUIClient,SpringClient,ScrollClient,TransitionClient,EnvironmentClient,FeedbackClient,ColorClient,ContentClient,EffectClient,ShapeClient,SubviewClient,LazyStateClient,GestureClient,AnimationClock,KeyframeClient,TransactionClient,PhaseClient,ScrollTargetClient,ContainerClient,PresentationClient,MeshClient,ShaderClient,KeyPressClient,SearchClient,ControlStyleClient}.swift -o "$work/SwiftUIClient.o"
+compile_client 18.0 -Onone -I "$work/interfaces" -whole-module-optimization "$here/"{SwiftUIClient,SpringClient,ScrollClient,TransitionClient,EnvironmentClient,FeedbackClient,ColorClient,ContentClient,EffectClient,ShapeClient,SubviewClient,LazyStateClient,GestureClient,AnimationClock,KeyframeClient,TransactionClient,PhaseClient,ScrollTargetClient,ContainerClient,PresentationClient,MeshClient,ShaderClient,KeyPressClient,SearchClient,ControlStyleClient,TextRendererClient,InvalidatableContentClient}.swift -o "$work/SwiftUIClient.o"
 "${LD64_LLD:-$(command -v ld64.lld || echo "$darwin_bundle/toolset/bin/orig/ld64.lld")}" -arch arm64 \
     -platform_version ios 16.0 16.5 -syslibroot "$legacy_sdk" \
     -L"$legacy_sdk/usr/lib/swift" -ignore_auto_link \
@@ -58,6 +70,28 @@ llvm-nm -uj "$work/SwiftUIClient.o" | sort -u > "$work/imports"
 comm -12 "$work/imports" "$here/../../Tweaks/Compatibility/SwiftUI/exports.txt" > "$work/expected"
 diff -u "$work/expected" "$work/bindings"
 echo "SWIFTUI_BOUND_COUNT=$(wc -l < "$work/bindings")"
+# TextRenderer is introduced through a modern SDK inline modifier and protocol
+# witnesses; the compiled client must bind the missing entries to the package.
+for sym in \
+    '_$s7SwiftUI12TextRendererMp' \
+    '_$s7SwiftUI12TextRendererP4draw6layout2inyAA0C0V6LayoutV_AA15GraphicsContextVztFTq' \
+    '_$s7SwiftUI13TextAttributeMp' \
+    '_$s7SwiftUI4TextV15customAttributeyACxAA0cE0RzlF' \
+    '_$s7SwiftUI15GraphicsContextV4draw_7optionsyAA4TextV6LayoutV4LineV_AI14DrawingOptionsVtF' \
+    '_$s7SwiftUI15GraphicsContextV4draw_7optionsyAA4TextV6LayoutV3RunV_AI14DrawingOptionsVtF' \
+    '_$s7SwiftUI15GraphicsContextV4draw_7optionsyAA4TextV6LayoutV8RunSliceV_AI14DrawingOptionsVtF' \
+    '_$s7SwiftUI4TextV6LayoutV3RunVyxSgxmcAA0C9AttributeRzluig' \
+    '_$s7SwiftUI4TextV9LayoutKeyVAA010PreferenceE0AAWP' \
+    '_$s7SwiftUI9TextProxyV12sizeThatFitsySo6CGSizeVAA16ProposedViewSizeVF'; do
+    grep -Fxq "$sym" "$work/bindings" || { echo "Missing TextRenderer binding: $sym" >&2; exit 1; }
+done
+grep -Fq '25_TextRendererViewModifierVyxGAA0eF0AAMc' "$work/bindings"
+for sym in \
+    '_$s7SwiftUI16RedactionReasonsV11invalidatedACvgZ' \
+    '_$s7SwiftUI4ViewPAAE20invalidatableContentyQrSbF' \
+    '_$s7SwiftUI4ViewPAAE20invalidatableContentyQrSbFQOMQ'; do
+    grep -Fxq "$sym" "$work/bindings" || { echo "Missing invalidatableContent binding: $sym" >&2; exit 1; }
+done
 grep -Fq '17CustomHoverEffectP4body7content' "$work/bindings"
 grep -Fq '24PaletteControlGroupStyleVACycfC' "$work/bindings"
 grep -Fq '4ViewPAAE15textEditorStyle' "$work/bindings"
@@ -266,6 +300,11 @@ ln -s "$THEOS/toolchain/linux/iphone/lib/swift/clang" "$work/res/clang"
 "$OMNIKIT_LDID" -S "$work/test_runtime_functions"
 llvm-nm -um "$work/test_runtime_functions" | grep libOmniKitSwiftMetadata
 
+if [[ $link_only == 1 ]]; then
+    echo 'SWIFTUI_HOST_LINK_PASS device=not-run'
+    exit 0
+fi
+
 [[ $(ssh "${ssh_opts[@]}" "$tablet" 'uname -m') == iPad6,4 ]]
 remote=$(ssh "${ssh_opts[@]}" "$tablet" 'mktemp -d /var/jb/tmp/omnikit-swiftui.XXXXXX')
 [[ $remote =~ ^/var/jb/tmp/omnikit-swiftui\.[a-zA-Z0-9]{6}$ ]]
@@ -275,7 +314,7 @@ output=$(ssh "${ssh_opts[@]}" "$tablet" "sh -s '$remote'" <<'DEVICE'
 set -eu
 cd "$1"
 uname -m
-run="timeout 30 ./SwiftUIClient && echo SWIFTUI_CLIENT_EXITED && timeout 15 ./ModernProtocols && timeout 15 ./LayoutClient && timeout 15 ./test_runtime_functions && echo SWIFTUI_METADATA_COMPLETE"
+run="timeout 45 ./SwiftUIClient && echo SWIFTUI_CLIENT_EXITED && timeout 15 ./ModernProtocols && timeout 15 ./LayoutClient && timeout 15 ./test_runtime_functions && echo SWIFTUI_METADATA_COMPLETE"
 if [ "$(id -u)" = 0 ]; then
     chmod 755 "$1"
     exec /var/jb/usr/bin/su mobile -c "cd '$1' && $run"
@@ -331,6 +370,11 @@ grep -Fxq 'SWIFTUI_SHADER_PASS arguments=10 libraries=3 copy=independent usages=
 grep -Fxq 'SWIFTUI_KEYS_PASS phases=3 handlers=5 modifiers=2 filtered=true updated=true detached=true' <<< "$output"
 grep -Fxq 'SWIFTUI_SEARCH_PASS prompt=Find text=both presentation=both toolbar=restored' <<< "$output"
 grep -Fxq 'SWIFTUI_CONTROL_STYLES_PASS editors=4 inset=16 palette=pixels hover=custom,automatic,highlight,lift disabled=skipped' <<< "$output"
+grep -Fxq 'SWIFTUI_TEXT_DRAW_PASS default=nonblank line=run,slices hidden=true opacity=ordered colors=red,blue proxy=finite invalid=native' <<< "$output"
+grep -Fxq 'SWIFTUI_TEXT_ATTRIBUTES_PASS nested=outer,inner,outer independent=true offsets=0,1,2,3,4 updates=2,7,9 appearances=1' <<< "$output"
+grep -Fxq 'SWIFTUI_TEXT_LAYOUT_PASS collections=all wrappedIndices=absolute truncation=tail baselines=increasing direction=mixed' <<< "$output"
+grep -Fxq 'SWIFTUI_TEXT_ANCHORS_PASS preference=2 siblings=distinct update=1,2 fallback=pixels' <<< "$output"
+grep -Fxq 'SWIFTUI_INVALIDATABLE_PASS enabled=conditional nested=once restored=true native_redaction=preserved' <<< "$output"
 grep -Fxq 'SWIFTUI_REPRESENTABLE_PASS view=1,2 controller=1,2 animated=0.5 completions=balanced' <<< "$output"
 grep -Fxq 'SWIFTUI_PROTOCOLS_PASS weakRequirements=4 layout=23x17 shape=pixels' <<< "$output"
 grep -Fxq 'SWIFTUI_RESOURCES_PASS bundle=distinct image=ok color=ok toggle=button intersection=ok evenOdd=hole' <<< "$output"

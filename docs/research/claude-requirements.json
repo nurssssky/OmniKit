@@ -2097,9 +2097,11 @@
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI16RedactionReasonsV11invalidatedACvgZ",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Visual",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
@@ -5239,17 +5241,21 @@
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI4ViewPAAE20invalidatableContentyQrSbF",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.View",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI4ViewPAAE20invalidatableContentyQrSbFQOMQ",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.View",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
@@ -10365,8 +10371,8 @@
   ],
   "counts": {
     "Foundation:strong:implemented": 32,
-    "SwiftUI:strong:implemented": 580,
-    "SwiftUI:strong:unclassified": 47,
+    "SwiftUI:strong:implemented": 583,
+    "SwiftUI:strong:unclassified": 44,
     "SwiftUI:weak:unclassified": 170,
     "SwiftUI:weak:implemented": 4,
     "UIKit:strong:binding_target": 107,
@@ -10484,8 +10490,8 @@
       "strong": 151,
       "weak": 47,
       "stages": {
-        "implemented": 144,
-        "unclassified": 54
+        "implemented": 146,
+        "unclassified": 52
       }
     },
     "SwiftUI.Gesture": {
@@ -10546,8 +10552,8 @@
       "strong": 70,
       "weak": 23,
       "stages": {
-        "implemented": 66,
-        "unclassified": 27
+        "implemented": 67,
+        "unclassified": 26
       }
     },
     "SwiftUI.Geometry": {
