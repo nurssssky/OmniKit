@@ -1,5 +1,7 @@
-import DeveloperToolsSupport
 import UIKit
+#if !OMNIKIT_LAYOUT_DIRECTION_HOST
+import DeveloperToolsSupport
+#endif
 
 private struct AccentScaleTrait: UITraitDefinition {
     static let defaultValue: CGFloat = 1.0
@@ -9,13 +11,80 @@ private struct FeatureFlagTrait: UITraitDefinition {
     static let defaultValue: Bool = false
 }
 
+#if !OMNIKIT_LAYOUT_DIRECTION_HOST
 private struct OptionalWidthTrait: UITraitDefinition {
     static let defaultValue: CGFloat? = 44
 }
+#endif
 
 @main
 @MainActor
 struct UIKitClient {
+    static func verifyLayoutDirectionOverrides() {
+        let content = UIView()
+        precondition(content.semanticContentAttribute == .unspecified)
+        content.traitOverrides.layoutDirection = .rightToLeft
+        precondition(content.semanticContentAttribute == .forceRightToLeft)
+        precondition(content.effectiveUserInterfaceLayoutDirection == .rightToLeft)
+        content.traitOverrides[AccentScaleTrait.self] = 3
+        precondition(content.effectiveUserInterfaceLayoutDirection == .rightToLeft)
+        content.traitOverrides.layoutDirection = .leftToRight
+        precondition(content.semanticContentAttribute == .forceLeftToRight)
+        precondition(content.effectiveUserInterfaceLayoutDirection == .leftToRight)
+        content.traitOverrides.remove(UITraitLayoutDirection.self)
+        precondition(content.semanticContentAttribute == .unspecified)
+        precondition(!content.traitOverrides.contains(UITraitLayoutDirection.self))
+
+        // Explicit widget and direction semantics must remain authoritative.
+        for semantic in [UISemanticContentAttribute.playback, .spatial, .forceLeftToRight, .forceRightToLeft] {
+            let widget = UIView()
+            widget.semanticContentAttribute = semantic
+            widget.traitOverrides.layoutDirection = .rightToLeft
+            precondition(widget.semanticContentAttribute == semantic)
+            widget.traitOverrides.layoutDirection = .leftToRight
+            precondition(widget.semanticContentAttribute == semantic)
+            widget.traitOverrides.remove(UITraitLayoutDirection.self)
+            precondition(widget.semanticContentAttribute == semantic)
+        }
+
+        // A caller can reclaim the property after the adapter sets it. An
+        // unrelated trait edit or later clearing must not undo their setting.
+        content.traitOverrides.layoutDirection = .rightToLeft
+        content.semanticContentAttribute = .spatial
+        content.traitOverrides[FeatureFlagTrait.self] = true
+        precondition(content.semanticContentAttribute == .spatial)
+        content.traitOverrides.remove(UITraitLayoutDirection.self)
+        precondition(content.semanticContentAttribute == .spatial)
+
+        content.semanticContentAttribute = .unspecified
+        content.traitOverrides.layoutDirection = .rightToLeft
+        content.semanticContentAttribute = .unspecified
+        content.traitOverrides[AccentScaleTrait.self] = 4
+        precondition(content.semanticContentAttribute == .unspecified)
+        content.traitOverrides.remove(UITraitLayoutDirection.self)
+        precondition(content.semanticContentAttribute == .unspecified)
+
+        // Setting the unspecified trait value also releases our forcing.
+        content.traitOverrides.layoutDirection = .rightToLeft
+        content.traitOverrides.layoutDirection = .unspecified
+        precondition(content.semanticContentAttribute == .unspecified)
+
+        // A direction edit must leave the existing native style bridge intact.
+        content.overrideUserInterfaceStyle = .light
+        content.traitOverrides.userInterfaceStyle = .dark
+        content.traitOverrides.layoutDirection = .rightToLeft
+        precondition(content.overrideUserInterfaceStyle == .dark)
+        content.traitOverrides.remove(UITraitUserInterfaceStyle.self)
+        precondition(content.overrideUserInterfaceStyle == .light)
+        precondition(content.effectiveUserInterfaceLayoutDirection == .rightToLeft)
+        content.traitOverrides.remove(UITraitLayoutDirection.self)
+        precondition(content.semanticContentAttribute == .unspecified)
+        print("UIKIT_LAYOUT_DIRECTION_PASS rtl=applied ltr=applied explicit=preserved restored=unspecified")
+    }
+
+#if OMNIKIT_LAYOUT_DIRECTION_HOST
+    static func main() { verifyLayoutDirectionOverrides() }
+#else
     static func verifyAccessibility() {
         let category = UIAccessibilityCustomAction.editCategory
         let change = UIAccessibilityCustomAction(name: "Modify") { _ in true }
@@ -102,6 +171,7 @@ struct UIKitClient {
         try verifyResources()
         verifyActionOwnership()
         verifyAccessibility()
+        verifyLayoutDirectionOverrides()
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 300, height: 300))
         let root = UIView(frame: CGRect(x: 0, y: 0, width: 300, height: 300))
         let child = UIView(frame: CGRect(x: 20, y: 40, width: 80, height: 50))
@@ -289,6 +359,9 @@ struct UIKitClient {
         precondition(updateLink.currentUpdateInfo() == nil)
         print("UIKIT_OBJC_CLASSES_PASS selection=ok tab=home updatePhase=ok updateFired=\(updateFired)")
     }
+#endif
 }
 
+#if !OMNIKIT_LAYOUT_DIRECTION_HOST
 private final class DummySelectionDelegate: NSObject, UITextSelectionDisplayInteractionDelegate {}
+#endif

@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# Host-only compile/link gate for the owned UIKit selection and layout-direction
+# regressions. It does not sign, install, run, or contact any device.
+set -euo pipefail
+export LC_ALL=C
+
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$here/../.." && pwd)
+: "${THEOS:?Set THEOS to the Linux Theos installation}"
+provider=${1:?Supply an experimental .deb or a directory containing the UIKit and Resources dylibs}
+sdk="${SDK:-$THEOS/sdks/iPhoneOS16.5.sdk}"
+bin="$THEOS/toolchain/linux/iphone/bin"
+resources="$bin/../lib/swift"
+ld="${LD64_LLD:-$bin/ld64.lld}"
+nm="${LLVM_NM:-llvm-nm}"
+module="$root/Tweaks/Compatibility/UIKit"
+resource_module="$root/Tweaks/Compatibility/DeveloperToolsSupport"
+export LD_LIBRARY_PATH="$THEOS/compat${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+if [[ -f $provider ]]; then
+    dpkg-deb -x "$provider" "$work/package"
+    provider="$work/package/var/jb/Library/OmniKit"
+fi
+cp "$provider/libOmniKitUIKit.dylib" "$provider/libOmniKitResources.dylib" "$work/"
+"$nm" --dyldinfo-only -gjU "$work/libOmniKitUIKit.dylib" | sort -u > "$work/exports"
+diff -u <(sort -u "$module/exports.txt") "$work/exports"
+
+# Selection is the distinct direct-source fixture; linking the same class from
+# the package would duplicate its implementation. Build a normal unsigned
+# owned executable using only this source and public iOS 16 frameworks.
+"$bin/clang" -target arm64-apple-ios16.0 -isysroot "$sdk" -fobjc-arc -O2 \
+    -Wall -Wextra -Werror -c "$here/TextSelectionGeometryClient.m" \
+    -o "$work/TextSelectionGeometryClient.o"
+"$ld" -arch arm64 -platform_version ios 16.0 16.5 -syslibroot "$sdk" \
+    "$work/TextSelectionGeometryClient.o" -framework UIKit -framework Foundation \
+    -framework CoreGraphics -lSystem -lobjc -o "$work/TextSelectionGeometryClient"
+grep -Fxq '_OBJC_CLASS_$_UITextSelectionDisplayInteraction' "$work/exports"
+
+# Build real import modules from the same existing source as the provider. The
+# complete configured compiler resource directory supplies Clang and API notes;
+# the module cache is private to this host-only test.
+mkdir "$work/resources-module" "$work/uikit-module" "$work/module-cache"
+swift_common=(
+    -resource-dir "$resources" -target arm64-apple-ios16.0 -sdk "$sdk"
+    -module-cache-path "$work/module-cache" -enable-library-evolution
+    -swift-version 5 -parse-as-library
+)
+"$bin/swiftc" "${swift_common[@]}" -O -whole-module-optimization \
+    -module-name OmniKitResources -Xfrontend -module-abi-name -Xfrontend DeveloperToolsSupport \
+    -emit-module -emit-module-path "$work/resources-module/OmniKitResources.swiftmodule" \
+    "$resource_module/ImageResource.swift" "$resource_module/ColorResource.swift"
+"$bin/swiftc" "${swift_common[@]}" -O -whole-module-optimization \
+    -module-name UIKit -import-underlying-module -I "$module/include" \
+    -I "$work/resources-module" -emit-module -emit-module-path "$work/uikit-module/UIKit.swiftmodule" \
+    "$module/"*.swift
+
+# Reuse the exact layout-direction function from the complete owned client,
+# without compiling its unrelated newer-SDK tests or copying the regression.
+"$bin/swiftc" -resource-dir "$resources" -target arm64-apple-ios16.0 -sdk "$sdk" \
+    -module-cache-path "$work/module-cache" -Onone -swift-version 5 -parse-as-library \
+    -D OMNIKIT_LAYOUT_DIRECTION_HOST -I "$work/uikit-module" -I "$module/include" \
+    -I "$work/resources-module" -emit-object "$here/UIKitClient.swift" \
+    -o "$work/LayoutDirectionClient.o"
+"$ld" -arch arm64 -platform_version ios 16.0 16.5 -syslibroot "$sdk" \
+    -L"$sdk/usr/lib/swift" -ignore_auto_link \
+    "$work/LayoutDirectionClient.o" "$work/libOmniKitUIKit.dylib" "$work/libOmniKitResources.dylib" \
+    -framework UIKit -framework Foundation -framework CoreGraphics -framework QuartzCore \
+    -lswiftCore -lswiftFoundation -lswiftUIKit -lswiftCoreGraphics -lswift_Concurrency \
+    -lswiftObjectiveC -lswiftDispatch -lswiftCoreFoundation -lswiftDarwin -lswiftCoreImage \
+    -lswiftMetal -lswiftFileProvider -lswiftQuartzCore -lSystem -lobjc -rpath @executable_path \
+    -o "$work/LayoutDirectionClient"
+"$nm" -uj "$work/LayoutDirectionClient.o" | sort -u > "$work/imports"
+"$nm" -um "$work/LayoutDirectionClient" | awk '/\(undefined\) external .* \(from libOmniKitUIKit\)/ {print $3}' \
+    | sort -u > "$work/bindings"
+comm -12 "$work/imports" "$work/exports" > "$work/expected"
+diff -u "$work/expected" "$work/bindings"
+grep -Fxq '_$s5UIKit15UIMutableTraitsPAAE15layoutDirectionSo024UITraitEnvironmentLayoutE0Vvs' "$work/bindings"
+grep -Fxq '_$sSo6UIViewC5UIKitE14traitOverridesAC07UITraitD0Vvg' "$work/bindings"
+grep -Fxq '_$sSo6UIViewC5UIKitE14traitOverridesAC07UITraitD0Vvs' "$work/bindings"
+printf 'UIKIT_HOST_BOUND_COUNT=%s\n' "$(wc -l < "$work/bindings")"
+echo 'UIKIT_HOST_LINK_PASS selection=linked layoutDirection=linked runtime=not-run'

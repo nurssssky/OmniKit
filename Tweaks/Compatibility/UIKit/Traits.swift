@@ -344,9 +344,38 @@ public struct UITraitOverrides: UIMutableTraits {
 private final class TraitOverridesBox: NSObject {
     var overrides: UITraitOverrides
     var previousStyle: UIUserInterfaceStyle?
+    // Non-nil only when the adapter assigned this exact semantic attribute
+    // to an originally unspecified UIView. Explicit caller semantics win.
+    var ownedLayoutSemantic: UISemanticContentAttribute?
     init(_ overrides: UITraitOverrides) {
         self.overrides = overrides
     }
+}
+
+private func forcedSemantic(for direction: UITraitEnvironmentLayoutDirection?) -> UISemanticContentAttribute? {
+    switch direction {
+    case .leftToRight?: return .forceLeftToRight
+    case .rightToLeft?: return .forceRightToLeft
+    default: return nil
+    }
+}
+
+private func layoutSemanticTransition(
+    previous: UITraitEnvironmentLayoutDirection?, requested: UITraitEnvironmentLayoutDirection?,
+    current: UISemanticContentAttribute, owned: UISemanticContentAttribute?
+) -> (owned: UISemanticContentAttribute?, assignment: UISemanticContentAttribute?) {
+    let target = forcedSemantic(for: requested)
+    if let owned, current == owned {
+        // Only restore the attribute that this adapter actually changed.
+        guard let target else { return (nil, .unspecified) }
+        return (target, target == current ? nil : target)
+    }
+    // A changed native attribute relinquishes ownership. A fresh concrete
+    // request can act only on a view with no explicit content semantics.
+    guard current == .unspecified, previous != requested, let target else {
+        return (nil, nil)
+    }
+    return (target, target)
 }
 
 private func getOverrides(on object: AnyObject) -> UITraitOverrides {
@@ -359,6 +388,7 @@ private func setOverrides(
 ) -> UIUserInterfaceStyle? {
     let old = objc_getAssociatedObject(object, &traitOverridesKey) as? TraitOverridesBox
     let box = TraitOverridesBox(overrides)
+    box.ownedLayoutSemantic = old?.ownedLayoutSemantic
     let key = ObjectIdentifier(UITraitUserInterfaceStyle.self)
     let previous = old?.overrides.values[key] as? UIUserInterfaceStyle
     let next = overrides.values[key] as? UIUserInterfaceStyle
@@ -481,8 +511,28 @@ extension UIView {
     public var traitOverrides: UITraitOverrides {
         get { getOverrides(on: self) }
         set {
+            let directionKey = ObjectIdentifier(UITraitLayoutDirection.self)
+            let previousBox = objc_getAssociatedObject(self, &traitOverridesKey) as? TraitOverridesBox
+            let previous = previousBox?.overrides.values[directionKey] as? UITraitEnvironmentLayoutDirection
+            let requested = newValue.values[directionKey] as? UITraitEnvironmentLayoutDirection
+            let semanticBeforeStyle = semanticContentAttribute
             if let style = setOverrides(newValue, on: self, currentStyle: overrideUserInterfaceStyle) {
                 overrideUserInterfaceStyle = style
+            }
+            // UIKit may deliver a style change synchronously. An intervening
+            // direction mutation or explicit native assignment must win.
+            guard let box = objc_getAssociatedObject(self, &traitOverridesKey) as? TraitOverridesBox,
+                  (box.overrides.values[directionKey] as? UITraitEnvironmentLayoutDirection) == requested else { return }
+            let current = semanticContentAttribute
+            if current != semanticBeforeStyle && current != box.ownedLayoutSemantic {
+                box.ownedLayoutSemantic = nil
+                return
+            }
+            let transition = layoutSemanticTransition(previous: previous, requested: requested,
+                                                      current: current, owned: box.ownedLayoutSemantic)
+            box.ownedLayoutSemantic = transition.owned
+            if let semantic = transition.assignment {
+                semanticContentAttribute = semantic
             }
         }
     }

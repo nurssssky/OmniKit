@@ -1,4 +1,5 @@
 #import <UIKit/UIKit.h>
+#include <math.h>
 
 @protocol UITextSelectionDisplayInteractionDelegate;
 
@@ -19,16 +20,90 @@
 - (void)setNeedsSelectionUpdate;
 @end
 
+// Only position views supplied by the owning client. UIKit 16 does not provide
+// the newer selection-view protocols or native widgets/gesture coordination.
+static BOOL OmniSelectionRectUsable(CGRect rect) {
+    return !CGRectIsNull(rect) && !CGRectIsInfinite(rect) && !CGRectIsEmpty(rect) &&
+        isfinite(rect.origin.x) && isfinite(rect.origin.y) &&
+        isfinite(rect.size.width) && isfinite(rect.size.height);
+}
+
+static UIView *OmniSelectionRoot(UIView *view) {
+    while (view.superview) {
+        view = view.superview;
+    }
+    return view;
+}
+
+static UIView *OmniSelectionCoordinateView(id<UITextInput> input) {
+    if ([input respondsToSelector:@selector(textInputView)] && input.textInputView) {
+        return input.textInputView;
+    }
+    // UITextInput documents a responder-chain view as the fallback coordinate
+    // space when its optional textInputView property is not implemented.
+    if ([input isKindOfClass:UIResponder.class]) {
+        for (UIResponder *responder = (UIResponder *)input; responder; responder = responder.nextResponder) {
+            if ([responder isKindOfClass:UIView.class]) {
+                return (UIView *)responder;
+            }
+        }
+    }
+    return nil;
+}
+
+static CGRect OmniSelectionConvert(CGRect rect, UIView *source, UIView *host) {
+    if (!source || !OmniSelectionRectUsable(rect) ||
+        OmniSelectionRoot(source) != OmniSelectionRoot(host)) {
+        return CGRectNull;
+    }
+    CGRect converted = [host convertRect:rect fromView:source];
+    return OmniSelectionRectUsable(converted) ? converted : CGRectNull;
+}
+
+static void OmniSelectionHide(UIView *view, UIView *host) {
+    if (view && view != host && ![host isDescendantOfView:view] &&
+        (!view.superview || view.superview == host)) {
+        view.hidden = YES;
+    }
+}
+
+static void OmniSelectionDetach(UIView *view, UIView *host) {
+    if (host && view.superview == host) {
+        [view removeFromSuperview];
+    }
+}
+
+static BOOL OmniSelectionAttach(UIView *view, UIView *host) {
+    if (!view || view == host || [host isDescendantOfView:view]) {
+        return NO;
+    }
+    if (view.superview == host) {
+        return YES;
+    }
+    // Do not steal a view which the owner has independently reparented.
+    if (view.superview) {
+        return NO;
+    }
+    view.hidden = YES;
+    [host addSubview:view];
+    return YES;
+}
+
 @implementation UITextSelectionDisplayInteraction {
     __weak UIView *_view;
     __weak id<UITextInput> _textInput;
     __weak id<UITextSelectionDisplayInteractionDelegate> _delegate;
     BOOL _needsSelectionUpdate;
+    NSUInteger _updateGeneration;
 }
 
 @synthesize view = _view;
 @synthesize textInput = _textInput;
 @synthesize delegate = _delegate;
+@synthesize activated = _activated;
+@synthesize cursorView = _cursorView;
+@synthesize highlightView = _highlightView;
+@synthesize handleViews = _handleViews;
 
 - (instancetype)initWithTextInput:(id<UITextInput>)textInput
                          delegate:(nullable id<UITextSelectionDisplayInteractionDelegate>)delegate {
@@ -42,17 +117,38 @@
     return self;
 }
 
+- (void)hideManagedViews {
+    OmniSelectionHide(_cursorView, _view);
+    OmniSelectionHide(_highlightView, _view);
+    for (UIView *handle in _handleViews) {
+        OmniSelectionHide(handle, _view);
+    }
+}
+
+- (void)cancelPendingUpdate {
+    _needsSelectionUpdate = NO;
+    _updateGeneration++;
+}
+
 - (void)willMoveToView:(nullable UIView *)view {
+    if (![NSThread isMainThread]) {
+        return;
+    }
     if (_view && _view != view) {
-        [_cursorView removeFromSuperview];
-        [_highlightView removeFromSuperview];
+        [self cancelPendingUpdate];
+        [self hideManagedViews];
+        OmniSelectionDetach(_cursorView, _view);
+        OmniSelectionDetach(_highlightView, _view);
         for (UIView *handle in _handleViews) {
-            [handle removeFromSuperview];
+            OmniSelectionDetach(handle, _view);
         }
     }
 }
 
 - (void)didMoveToView:(nullable UIView *)view {
+    if (![NSThread isMainThread]) {
+        return;
+    }
     _view = view;
     if (view) {
         [self setNeedsSelectionUpdate];
@@ -60,43 +156,152 @@
 }
 
 - (void)setActivated:(BOOL)activated {
-    _activated = activated;
-    BOOL hidden = !activated;
-    _cursorView.hidden = hidden;
-    _highlightView.hidden = hidden;
-    for (UIView *handle in _handleViews) {
-        handle.hidden = hidden;
+    if (![NSThread isMainThread]) {
+        __weak typeof(self) weakSelf = self;
+        dispatch_async(dispatch_get_main_queue(), ^{ weakSelf.activated = activated; });
+        return;
     }
+    _activated = activated;
+    if (activated) {
+        [self setNeedsSelectionUpdate];
+    } else {
+        [self cancelPendingUpdate];
+        [self hideManagedViews];
+    }
+}
+
+- (void)setCursorView:(UIView *)view {
+    if (![NSThread isMainThread]) {
+        __weak typeof(self) weakSelf = self;
+        dispatch_async(dispatch_get_main_queue(), ^{ weakSelf.cursorView = view; });
+        return;
+    }
+    if (_cursorView != view) {
+        OmniSelectionDetach(_cursorView, _view);
+        _cursorView = view;
+        OmniSelectionHide(view, _view);
+        [self setNeedsSelectionUpdate];
+    }
+}
+
+- (void)setHighlightView:(UIView *)view {
+    if (![NSThread isMainThread]) {
+        __weak typeof(self) weakSelf = self;
+        dispatch_async(dispatch_get_main_queue(), ^{ weakSelf.highlightView = view; });
+        return;
+    }
+    if (_highlightView != view) {
+        OmniSelectionDetach(_highlightView, _view);
+        _highlightView = view;
+        OmniSelectionHide(view, _view);
+        [self setNeedsSelectionUpdate];
+    }
+}
+
+- (void)setHandleViews:(NSArray<UIView *> *)views {
+    if (![NSThread isMainThread]) {
+        __weak typeof(self) weakSelf = self;
+        NSArray<UIView *> *snapshot = [views copy];
+        dispatch_async(dispatch_get_main_queue(), ^{ weakSelf.handleViews = snapshot; });
+        return;
+    }
+    for (UIView *handle in _handleViews) {
+        if (!views || [views indexOfObjectIdenticalTo:handle] == NSNotFound) {
+            OmniSelectionDetach(handle, _view);
+        }
+    }
+    _handleViews = [views copy] ?: @[];
+    for (UIView *handle in _handleViews) {
+        OmniSelectionHide(handle, _view);
+    }
+    [self setNeedsSelectionUpdate];
 }
 
 - (void)setNeedsSelectionUpdate {
+    if (![NSThread isMainThread]) {
+        __weak typeof(self) weakSelf = self;
+        dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf setNeedsSelectionUpdate]; });
+        return;
+    }
+    if (!_view || !_activated || _needsSelectionUpdate) {
+        return;
+    }
     _needsSelectionUpdate = YES;
+    NSUInteger generation = ++_updateGeneration;
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UITextSelectionDisplayInteraction *interaction = weakSelf;
+        if (interaction && interaction->_needsSelectionUpdate && interaction->_updateGeneration == generation) {
+            [interaction layoutManagedSubviews];
+        }
+    });
 }
 
 - (void)layoutManagedSubviews {
-    _needsSelectionUpdate = NO;
-    UIView *host = _view;
-    if (!host) {
+    if (![NSThread isMainThread]) {
+        [self setNeedsSelectionUpdate];
         return;
     }
-    if (_highlightView && _highlightView.superview != host) {
-        [host addSubview:_highlightView];
-    }
-    if (_cursorView && _cursorView.superview != host) {
-        [host addSubview:_cursorView];
-    }
-    for (UIView *handle in _handleViews) {
-        if (handle.superview != host) {
-            [host addSubview:handle];
-        }
-    }
+    [self cancelPendingUpdate];
+    [self hideManagedViews];
+    UIView *host = _view;
     id<UITextInput> input = _textInput;
-    UITextRange *range = input ? input.selectedTextRange : nil;
-    BOOL hasRange = range && !range.isEmpty;
-    _cursorView.hidden = !_activated || hasRange;
-    _highlightView.hidden = !_activated || !hasRange;
-    for (UIView *handle in _handleViews) {
-        handle.hidden = !_activated || !hasRange;
+    if (!host || !_activated || !input) {
+        return;
+    }
+    UITextRange *range = input.selectedTextRange;
+    if (!range) {
+        return;
+    }
+    UIView *source = OmniSelectionCoordinateView(input);
+    if (!source || OmniSelectionRoot(source) != OmniSelectionRoot(host)) {
+        return;
+    }
+
+    if (range.isEmpty) {
+        CGRect caret = OmniSelectionConvert([input caretRectForPosition:range.start], source, host);
+        if (!CGRectIsNull(caret) && OmniSelectionAttach(_cursorView, host)) {
+            _cursorView.frame = caret;
+            _cursorView.hidden = NO;
+        }
+        return;
+    }
+
+    // One supplied UIView cannot represent disjoint/multiline highlights. Only
+    // show its frame if the valid rectangles actually occupy one continuous
+    // band; otherwise keep the highlight hidden rather than drawing a false
+    // bounding box. Ignore zero-area selection boundary rectangles.
+    CGRect highlight = CGRectNull;
+    BOOL continuousBand = YES;
+    for (UITextSelectionRect *selection in [input selectionRectsForRange:range]) {
+        CGRect rect = OmniSelectionConvert(selection.rect, source, host);
+        if (CGRectIsNull(rect)) {
+            continue;
+        }
+        if (!CGRectIsNull(highlight) &&
+            (fabs(CGRectGetMinY(rect) - CGRectGetMinY(highlight)) > 0.5 ||
+             fabs(CGRectGetMaxY(rect) - CGRectGetMaxY(highlight)) > 0.5 ||
+             CGRectGetMinX(rect) > CGRectGetMaxX(highlight) + 0.5 ||
+             CGRectGetMaxX(rect) < CGRectGetMinX(highlight) - 0.5)) {
+            continuousBand = NO;
+        }
+        highlight = CGRectUnion(highlight, rect);
+    }
+    if (continuousBand && OmniSelectionRectUsable(highlight) && OmniSelectionAttach(_highlightView, host)) {
+        _highlightView.frame = highlight;
+        _highlightView.hidden = NO;
+    }
+
+    // Approximate endpoint placement only; preserve the caller's handle size.
+    // No claim about native handle appearance, vertical writing, or gestures.
+    NSArray<UITextPosition *> *endpoints = @[range.start, range.end];
+    for (NSUInteger i = 0; i < MIN(_handleViews.count, endpoints.count); i++) {
+        UIView *handle = _handleViews[i];
+        CGRect caret = OmniSelectionConvert([input caretRectForPosition:endpoints[i]], source, host);
+        if (!CGRectIsNull(caret) && OmniSelectionRectUsable(handle.bounds) && OmniSelectionAttach(handle, host)) {
+            handle.center = CGPointMake(CGRectGetMidX(caret), CGRectGetMaxY(caret));
+            handle.hidden = NO;
+        }
     }
 }
 

@@ -2,7 +2,7 @@
 
 This arm64 library compiles with `-module-name UIKit -import-underlying-module`
 so its Swift protocol descriptors, witness tables, and built-in trait types
-carry the real `5UIKit` module context. It exports 83 symbols missing on iOS 16:
+carry the real `5UIKit` module context. Its explicit manifest has 99 compatibility exports:
 
 - `UIView.animate(springDuration:bounce:initialSpringVelocity:delay:options:animations:completion:)` (`SpringAnimation.swift`)
 - `UIAction.init(title:subtitle:image:selectedImage:identifier:discoverabilityTitle:attributes:state:handler:)` (`UIActionSelectedImage.swift` + `ActionBridge.m`), choosing `selectedImage` when `state == .on`
@@ -42,18 +42,64 @@ packages.
   registrations on `UIWindowScene` are stored without automatic callbacks.
 - `traitCollectionDidChange:` dispatches registered handlers on trait changes
   without per-trait diff filtering.
-- `UIAccessibilityTraitToggleButton`, `UIAccessibilityCustomActionCategoryEdit`,
-  `UIAccessibilityPriorityHigh`,
-  `UIAccessibilitySpeechAttributeAnnouncementPriority`, and
-  `UIImage.init(resource:)` are not included here (their iOS 17/18 constant
-  values or `DeveloperToolsSupport.ImageResource` types are absent from the
-  iOS 16.5 SDK).
+- A concrete `UIView.traitOverrides.layoutDirection` projects immediate
+  content layout through the public iOS 16 `semanticContentAttribute` only
+  when the caller's attribute was unspecified. It restores only a value the
+  adapter assigned and still owns, and leaves explicit playback, spatial,
+  or forced attributes and detectable external native assignments intact.
+  An external assignment of the identical current value cannot be distinguished
+  from no assignment without a hook. This is not native trait-collection or
+  subtree propagation; controller and scene override behavior is unchanged.
+- Resource initializers use the existing named bundle image/color APIs; an
+  unavailable asset yields an empty image or clear color. The toggle-button
+  accessibility trait uses the legacy button trait.
 - `UIUpdateLink` drives handlers via `CADisplayLink` rather than iOS 18's
   phase-ordered UI update scheduler, so all registered phases run together on
   each display-link tick and `UIUpdateInfo` derives timestamps from
   `CADisplayLink.timestamp` / `targetTimestamp`.
 - `UITab` stores metadata and resolves `viewController` lazily from its
   provider, without modifying iOS 16 `UITabBarController` layout.
+- `UITextSelectionDisplayInteraction` positions only caller-supplied views
+  using public iOS 16 `UITextInput` caret and selection rectangles, converted
+  from the input's coordinate view. Selection update requests coalesce on the
+  main queue; deactivation, empty or invalid geometry, and detachment clear
+  stale display. A single plain highlight view can draw a continuous band,
+  not disjoint or multiline highlights. Endpoint handle positions preserve
+  their supplied sizes but are only approximate. The adapter does not provide
+  system cursor/handle widgets, newer selection-view protocols or delegates,
+  blinking, vertical writing, or selection gestures.
 - `tests/uikit/test-packaged-device.sh` verifies explicit linkage (65 bound
   symbols in `UIKitClient`) and runtime behavior on `iPad6,4`
   (`iPadOS 16.7.16`).
+
+## Owned host-only selection and layout-direction link gate
+
+Run this test against a built experimental package (or a directory containing
+`libOmniKitUIKit.dylib` and `libOmniKitResources.dylib`) with the configured
+Linux Theos toolchain and `llvm-nm` on `PATH`:
+
+```sh
+THEOS=/path/to/theos bash tests/uikit/test-host-link.sh path/to/package.deb
+```
+
+This test never signs, installs, runs, or contacts a device. It compiles and
+ordinarily links two owned arm64 iOS 16 clients:
+
+- `TextSelectionGeometryClient.m` includes the adapter's own class implementation
+  and supplies deterministic public UIKit text-input geometry. It must not also
+  link the package implementation of the class. Its runtime assertions cover
+  converted caret/highlight geometry, update coalescing, disjoint/invalid/absent
+  selection, activation, replacement, and clean detachment.
+- `UIKitClient.swift` uses a host-link-only compilation branch to invoke the
+  **same** layout-direction regression as its full owned client. The host test
+  builds the real source import modules using the configured iOS 16.5 SDK and
+  compiler resources, then verifies each expected import is bound to the actual
+  supplied UIKit adapter. Its runtime assertions cover the real native
+  immediate-content direction, explicit semantics, restoration and existing
+  style behavior.
+
+The full `test-packaged-device.sh` still exercises its existing suite and the
+layout-direction regression when run in an authorized environment. The
+separate selection fixture and both runtime assertions require their own
+ordinary authorized iOS execution; the host-link PASS is not a runtime or
+visual verification.
