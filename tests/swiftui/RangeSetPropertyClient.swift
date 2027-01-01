@@ -167,5 +167,43 @@ struct RangeSetPropertyClient {
         }
         check(comparisonFailures.isEmpty, "formUnion linear comparison budget: \(comparisonFailures)")
         print("RANGESET_FORMUNION_LINEAR_PASS sizes=128...2048 limit=16*(m+n) disjoint=interleaved touching=coalesced")
+
+        // Subtraction works on normalized lists. Measure its traversal only,
+        // not input construction or the independent result comparisons.
+        func difference(_ label: String, _ left: [Range<Int>], _ right: [Range<Int>],
+                        _ expected: [Range<Int>], comparisonLimit: Int? = nil) {
+            func make(_ values: [Range<Int>]) -> OmniKitRangeSetTypes.RangeSet<Counted> {
+                OmniKitRangeSetTypes.RangeSet(values.map {
+                    Counted(value: $0.lowerBound)..<Counted(value: $0.upperBound)
+                })
+            }
+            let a = make(left), b = make(right)
+            Counted.comparisons = 0
+            let result = a.subtracting(b)
+            let count = Counted.comparisons
+            check(result.ranges.map { $0.lowerBound.value..<$0.upperBound.value } == expected, label)
+            let limit = comparisonLimit ?? 16 * (1 + left.count + right.count)
+            print("RANGESET_DIFFERENCE_COMPARISONS \(label) count=\(count) limit=\(limit)")
+            if count > limit { comparisonFailures.append("\(label): \(count) > \(limit)") }
+        }
+        let size = 2048
+        let left = (0..<size).map { (4 * $0)..<(4 * $0 + 2) }
+        let holes = (0..<size).map { (4 * $0 + 1)..<(4 * $0 + 2) }
+        let touching = (0..<size).map { (4 * $0 + 2)..<(4 * $0 + 3) }
+        difference("touching", left, touching, left)
+        difference("trim", left, holes, (0..<size).map { (4 * $0)..<(4 * $0 + 1) })
+        let upper = 4 * size - 2
+        let gaps = (1..<size).map { (4 * $0 - 2)..<(4 * $0 + 1) }
+        difference("split", [0..<upper], holes, [0..<1] + gaps)
+        difference("span", left, [1..<(upper - 1)], [0..<1, (upper - 1)..<upper])
+        difference("empty-left", [], holes, [])
+        difference("empty-right", left, [], left)
+        // A whole-list envelope check can return the unchanged value
+        // without walking either list, including exact endpoint contact.
+        difference("before", left, [-2 ..< -1], left, comparisonLimit: 8)
+        difference("before-touching", left, [-1..<0], left, comparisonLimit: 8)
+        difference("after", left, [(upper + 1)..<(upper + 2)], left, comparisonLimit: 8)
+        difference("after-touching", left, [upper..<(upper + 1)], left, comparisonLimit: 8)
+        check(comparisonFailures.isEmpty, "subtracting linear comparison budget: \(comparisonFailures)")
     }
 }

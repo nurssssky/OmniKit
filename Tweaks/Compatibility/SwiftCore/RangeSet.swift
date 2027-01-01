@@ -79,11 +79,40 @@ public struct RangeSet<Bound: Comparable> {
     }
 
     public __consuming func subtracting(_ other: RangeSet<Bound>) -> RangeSet<Bound> {
-        var copy = self
-        for range in other._ranges._storage {
-            copy._ranges._remove(contentsOf: range)
+        let left = _ranges._storage
+        let cuts = other._ranges._storage
+        guard !left.isEmpty, !cuts.isEmpty else { return self }
+        // The entire cut list is outside the source bounds. Reuse the
+        // original storage; touching half-open endpoints cannot remove values.
+        if cuts[cuts.count - 1].upperBound <= left[0].lowerBound ||
+            left[left.count - 1].upperBound <= cuts[0].lowerBound {
+            return self
         }
-        return copy
+
+        var result = RangeSet()
+        var j = 0
+        for range in left {
+            var start = range.lowerBound
+            // Both lists are normalized. Never revisit an exhausted cut;
+            // keep a cut that reaches past this range for the next one.
+            while j < cuts.count && cuts[j].upperBound <= start { j += 1 }
+            while j < cuts.count && cuts[j].lowerBound < range.upperBound {
+                let cut = cuts[j]
+                if start < cut.lowerBound {
+                    result._ranges._storage.append(start..<cut.lowerBound)
+                }
+                if cut.upperBound >= range.upperBound {
+                    start = range.upperBound
+                    break
+                }
+                start = cut.upperBound
+                j += 1
+            }
+            if start < range.upperBound {
+                result._ranges._storage.append(start..<range.upperBound)
+            }
+        }
+        return result
     }
 
     public func isSubset(of other: RangeSet<Bound>) -> Bool {
