@@ -393,6 +393,11 @@ grep -Fxq 'SWIFTUI_KEYFRAME_INTERRUPTION_CLIENT_EXITED' <<< "$output"
 grep -Fxq 'SWIFTUI_TRANSACTION_PASS keys=91,42 nil=explicit copy=12 binding=17 scope=43 lifetime=released changed=2,1' <<< "$output"
 grep -Fxq 'SWIFTUI_PHASE_PASS trigger=0,1,2,0 twice=true appearances=1 loop=4,9,4,9,4 detached=true' <<< "$output"
 grep -Fxq 'SWIFTUI_COMPLETION_PASS disabled=nil curve=delayed speed=2 repeated=2 spring=logical,removed once=true' <<< "$output"
+grep -Fxq 'SWIFTUI_TARGET_NATIVE_GEOMETRY_PASS viewport=actual cells=measured half=25,26 full=1 replacement=stable disabled=geometry-preserved sibling=isolated' <<< "$output"
+for stage in initial half below-half dedup-and-full scrolled replaced disabled reenabled; do
+    grep -Fq "SWIFTUI_TARGET_GEOMETRY_READY stage=$stage rows=" <<< "$output"
+    grep -Fq "SWIFTUI_TARGET_CALLBACK_PASS stage=$stage rows=" <<< "$output"
+done
 grep -Fxq 'SWIFTUI_TARGETS_PASS threshold=25,26 rows=9,8 lazy=c,d disabled=empty type=filtered dedup=true' <<< "$output"
 grep -Fxq 'SWIFTUI_SNAP_PASS page=200 one=50 few=150 unrestricted=200 resize=100 delegate=preserved paging=restored' <<< "$output"
 grep -Fxq 'SWIFTUI_CONTAINER_PASS width=56,80,86 custom=40x50 height=100 host=240x180 offset=80 margins=restored' <<< "$output"
