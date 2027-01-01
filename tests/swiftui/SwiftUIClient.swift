@@ -14,6 +14,12 @@ struct SwiftUIClient {
             return
         }
 
+        if CommandLine.arguments.dropFirst().first == "--text-display-padding" {
+            verifyTextRendererDisplayPadding()
+            print("SWIFTUI_TEXT_DISPLAY_PADDING_PACKAGED_COMPLETE")
+            return
+        }
+
         let leading = String(describing: ToolbarItemPlacement.topBarLeading)
         let navLeading = String(describing: ToolbarItemPlacement.navigationBarLeading)
         let trailing = String(describing: ToolbarItemPlacement.topBarTrailing)
@@ -229,6 +235,7 @@ struct SwiftUIClient {
         verifySubviews()
         verifyLazyState()
         verifyGestures()
+        verifyGestureDisposalPublic()
         verifyKeyframeTimeline()
         verifyKeyframePlayback()
         verifyTransactions()

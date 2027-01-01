@@ -620,3 +620,141 @@ extension SwiftUIClient {
         print("SWIFTUI_TEXT_INLINE_IMAGE_PASS native=image \(route) ordinary=drawn")
     }
 }
+
+// Public-client directional displayPadding acceptance. The independent
+// provider-direct fixture tests the same contract without modern inline API;
+// this one reaches it only through the public .textRenderer modifier.
+private final class PublicPaddingDrawCounter {
+    private let lock = NSLock()
+    private var draws = 0
+    var count: Int { lock.lock(); defer { lock.unlock() }; return draws }
+    func record() { lock.lock(); draws += 1; lock.unlock() }
+}
+
+private func publicPaddingAxisMarkers(_ context: GraphicsContext) {
+    context.fill(Path(CGRect(x: 1, y: 1, width: 4, height: 4)),
+                 with: .color(Color(red: 1, green: 0, blue: 0)))
+    context.fill(Path(CGRect(x: 9, y: 1, width: 4, height: 4)),
+                 with: .color(Color(red: 0, green: 0, blue: 1)))
+}
+
+private struct PublicPaddingProbe: TextRenderer {
+    let displayPadding: EdgeInsets
+    let recorder: PublicPaddingDrawCounter
+
+    func sizeThatFits(proposal: ProposedViewSize, text: TextProxy) -> CGSize {
+        text.sizeThatFits(proposal)
+    }
+
+    func draw(layout: Text.Layout, in context: inout GraphicsContext) {
+        guard !layout.isEmpty else { return }
+        for line in layout { context.draw(line) }
+        publicPaddingAxisMarkers(context)
+        recorder.record()
+    }
+}
+
+private extension TextPixels {
+    // Opaque chromatic marks locate the drawing axes independently of any
+    // glyph shaping or bidi direction, while black ink proves real text.
+    func paddingMarkerCenter(_ channel: Int) -> CGPoint {
+        let other1 = (channel + 1) % 3, other2 = (channel + 2) % 3
+        var count = 0, x = 0, y = 0
+        for i in stride(from: 0, to: rgba.count, by: 4) {
+            let dominant = Int(rgba[i + channel])
+            if dominant > 120 && dominant > Int(rgba[i + other1]) + 60 &&
+                dominant > Int(rgba[i + other2]) + 60 {
+                count += 1
+                x += (i / 4) % width
+                y += (i / 4) / width
+            }
+        }
+        precondition(count >= 8, "Missing public padding axis marker")
+        return CGPoint(x: CGFloat(x) / CGFloat(count), y: CGFloat(y) / CGFloat(count))
+    }
+    var paddingBlackInk: Int {
+        stride(from: 0, to: rgba.count, by: 4).filter {
+            rgba[$0] < 100 && rgba[$0 + 1] < 100 && rgba[$0 + 2] < 100
+        }.count
+    }
+}
+
+extension SwiftUIClient {
+    @MainActor
+    static func verifyTextRendererDisplayPadding() {
+        let leftHeavy = EdgeInsets(top: 6, leading: 18, bottom: 4, trailing: 2)
+        let rightHeavy = EdgeInsets(top: 6, leading: 2, bottom: 4, trailing: 18)
+        let zero = EdgeInsets()
+
+        func capture<V: View>(_ view: V, direction: LayoutDirection,
+                              ready: () -> Bool = { true }) -> TextPixels {
+            // Center in a larger fixed rectangle: the extended drawing
+            // area cannot be clipped accidentally by HostedTextProbe's edge.
+            let content = view.frame(width: 180, height: 100)
+                .environment(\.layoutDirection, direction)
+            let host = HostedTextProbe(content)
+            defer { host.detach() }
+            return host.settle("displayPadding \(direction)", ready: ready)
+        }
+        func canvas(_ padding: EdgeInsets, _ direction: LayoutDirection) -> TextPixels {
+            capture(Color.clear.frame(width: 44, height: 26).overlay {
+                Canvas { context, _ in publicPaddingAxisMarkers(context) }
+                    .padding(EdgeInsets(top: -padding.top, leading: -padding.leading,
+                                        bottom: -padding.bottom, trailing: -padding.trailing))
+            }, direction: direction)
+        }
+        func text(_ string: String, _ padding: EdgeInsets, _ direction: LayoutDirection) -> TextPixels {
+            let counter = PublicPaddingDrawCounter()
+            let rendered = Text(verbatim: string).font(.system(size: 24, design: .monospaced))
+                .foregroundColor(Color(white: 0))
+                .textRenderer(PublicPaddingProbe(displayPadding: padding, recorder: counter))
+            return capture(rendered, direction: direction) { counter.count > 0 }
+        }
+        func near(_ actual: CGFloat, _ expected: CGFloat, _ label: String) {
+            precondition(abs(actual - expected) <= 1,
+                         "\(label): got \(actual), expected \(expected)")
+        }
+        func checkNativeAxis(_ direction: LayoutDirection) {
+            let baseline = canvas(zero, direction)
+            let anchor = baseline.paddingMarkerCenter(0)
+            precondition(baseline.paddingMarkerCenter(2).x > anchor.x,
+                         "Canvas x must increase toward physical right")
+            for padding in [leftHeavy, rightHeavy] {
+                let extended = canvas(padding, direction)
+                let actual = extended.paddingMarkerCenter(0)
+                let physicalLeft = direction == .rightToLeft ? padding.trailing : padding.leading
+                near(actual.x - anchor.x, -physicalLeft, "Native negative padding physical left")
+                near(abs(actual.y - anchor.y), padding.top, "Native negative padding top")
+            }
+        }
+        func checkText(_ string: String, _ direction: LayoutDirection) {
+            let baseline = text(string, zero, direction)
+            let ink = baseline.paddingBlackInk
+            precondition(ink > 25, "Custom renderer must draw actual black glyphs")
+            precondition(baseline.paddingMarkerCenter(2).x > baseline.paddingMarkerCenter(0).x)
+            for padding in [leftHeavy, rightHeavy] {
+                let padded = text(string, padding, direction)
+                for channel in [0, 2] {
+                    let before = baseline.paddingMarkerCenter(channel)
+                    let after = padded.paddingMarkerCenter(channel)
+                    near(after.x, before.x, "Padded public text drawing x origin")
+                    near(after.y, before.y, "Padded public text drawing y origin")
+                }
+                let budget = max(4, ink / 10)
+                precondition(abs(padded.paddingBlackInk - ink) <= budget &&
+                             padded.difference(baseline) <= budget,
+                             "displayPadding moved or changed existing glyphs")
+            }
+        }
+
+        // Test the same Latin glyphs under both environment directions, then
+        // a genuinely RTL-shaped string with identical within-direction
+        // comparison; no assumption of glyph ordering between directions.
+        for direction in [LayoutDirection.leftToRight, .rightToLeft] {
+            checkNativeAxis(direction)
+            checkText("ABCD", direction)
+        }
+        checkText("אבגד", .rightToLeft)
+        print("SWIFTUI_TEXT_DISPLAY_PADDING_PUBLIC_PASS canvas=physical RTL=origin-stable LTR=origin-stable glyphs=stable reversed=checked rtl_text=stable")
+    }
+}
