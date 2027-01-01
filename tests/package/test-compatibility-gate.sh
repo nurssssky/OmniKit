@@ -28,6 +28,9 @@ for name in normal experimental libraries; do
     if grep -Fq 'libOmniKitSwiftCore' "$work/$name.txt"; then
         echo "FAIL: swiftcore extras adapter found in $name without explicit opt-in"; exit 1
     fi
+    if grep -Fq 'libOmniKitSwiftUITextSelection' "$work/$name.txt"; then
+        echo "FAIL: text selection adapter found in $name without explicit opt-in"; exit 1
+    fi
     prefs=$(grep -E '^(\./)?var/jb/Library/PreferenceBundles/OmniKitPrefs.bundle/OmniKitPrefs$' "$work/$name.txt")
     tar -xOf "$work/$name.tar" "$prefs" > "$work/$name-prefs"
 done
