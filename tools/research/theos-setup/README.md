@@ -95,6 +95,37 @@ are still required for those gates. To run the synthetic setup guard tests:
 python3 -m unittest discover -s tools/research/theos-setup -p 'test_setup_host_toolchain.py'
 ```
 
+### Run the offline SwiftUI and Foundation regressions
+
+With a trusted native Linux Swift compiler and GNU `ld.bfd` already installed,
+run the reviewed host suites without setting up an SDK, a device or Theos:
+
+```sh
+python3 tools/research/theos-setup/run_linux_host_suite.py --list
+python3 tools/research/theos-setup/run_linux_host_suite.py --swiftc /path/to/linux/bin/swiftc
+# Run only named suites (option repeatable):
+python3 tools/research/theos-setup/run_linux_host_suite.py --swiftc /path/to/linux/bin/swiftc \
+  --only foundation/anchored-date --only swiftui/text-line-equality
+```
+
+The runner checks the driver's default target, then compiles, links and runs a
+native ELF Foundation probe. Its explicit allowlist covers 4 Foundation and 22
+SwiftUI shell suites. It does not discover scripts by filename: UIKit's host
+link tests require an iOS SDK and are intentionally excluded. New suites need
+review before addition. Legacy scripts receive a private temporary `THEOS`
+directory containing only a forwarding Linux host compiler; no target or SDK
+is fabricated and no network or device command is used. Each test uses its own
+temporary build products. The first failing suite records its name, exit code
+and the number not run; a nonzero exit never denotes a completed pass. Passing
+proves host behavior only, not iOS rendering, ABI, package build or app launch.
+
+To verify the launcher guards and real-compiler failure propagation:
+
+```sh
+OMNIKIT_TEST_LINUX_SWIFTC=/path/to/linux/bin/swiftc \
+  python3 -m unittest discover -s tools/research/theos-setup -p 'test_run_linux_host_suite.py'
+```
+
 ### Alternative: official upstream Swift 5.8 for Linux host tests
 
 When only the host compiler is missing, the official Swift.org Linux release
