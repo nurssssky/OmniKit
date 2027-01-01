@@ -112,6 +112,24 @@ public struct Spring: Hashable, Sendable {
         // of the envelope so an early zero crossing never ends the animation.
         let w = frequency
         let a = decay
+        if damping == 0 && w > 0 && w.isFinite {
+            // The residual is u*cos(w*t) + v*sin(w*t), with u = -target
+            // and v = initialVelocity/w. Every phase repeats forever.
+            let sineLength = speed / w
+            let scale = max(distance, sineLength)
+            if !scale.isFinite || scale > epsilon { return .infinity }
+            if distance + sineLength <= epsilon { return 0 }
+
+            // max ||u*cos + v*sin||² is the largest eigenvalue of the
+            // 2x2 Gram matrix. Normalize first; the sign of u changes
+            // only the sign of the off-diagonal term, not the peak.
+            let u = scaled(target, by: 1 / scale)
+            let v = scaled(scaled(initialVelocity, by: 1 / w), by: 1 / scale)
+            let uu = u.magnitudeSquared, vv = v.magnitudeSquared
+            let twiceDot = ((u + v).magnitudeSquared - (u - v).magnitudeSquared) * 0.5
+            let peak = sqrt(0.5 * (uu + vv + hypot(uu - vv, twiceDot)))
+            return peak <= epsilon / scale ? 0 : .infinity
+        }
         let delta = sqrt(abs((w - a) * (w + a)))
         let rate = a > w ? w * w / (a + delta) : a
         let limit = a > w ? 0.5 / delta : 1 / delta
