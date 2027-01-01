@@ -56,8 +56,11 @@ packages.
 - `UIUpdateLink` drives handlers via `CADisplayLink` rather than iOS 18's
   phase-ordered UI update scheduler, so all registered phases run together on
   each display-link tick and `UIUpdateInfo` derives timestamps from
-  `CADisplayLink.timestamp` / `targetTimestamp`. A view-based link keeps a weak
-  reference to its view and dispatches actions only while it belongs to a
+  `CADisplayLink.timestamp` / `targetTimestamp`. The link starts enabled, as
+  documented, but does not allocate a legacy display link before its first
+  action. Explicit disable prevents action registration from starting the
+  driver, and reenable preserves the frame-rate preference. A view-based link
+  keeps a weak reference to its view and dispatches actions only while it belongs to a
   non-hidden window; detach/hide stops actions without changing the requested
   enabled state, reattach/show resumes them, and a released view stops its
   display link. The adapter may still poll display ticks while a live view is
@@ -116,8 +119,11 @@ ordinarily links three owned arm64 iOS 16 clients:
   view/window hierarchy with a controlled visibility getter and drives the
   shared dispatch path without depending on refresh timing. Its runtime
   assertions check detached/hidden, visible, reattached and released views,
-  disable/reenable, generic factory behavior and reentrant detachment.
-  It must not also link the package implementation of those classes.
+  default-enable/zero-action driver ownership, disabled registration,
+  disable/reenable, frame-rate preference forwarding and persistence,
+  convenience/generic factory behavior, weak link ownership, and reentrant
+  detachment. It checks the public CADisplayLink range, not measured display
+  cadence. It must not also link the package implementation of those classes.
 - `UIKitClient.swift` uses a host-link-only compilation branch to invoke the
   **same** layout-direction regression as its full owned client. The host test
   builds the real source import modules using the configured iOS 16.5 SDK and
@@ -133,7 +139,9 @@ an ordinary authorized iOS execution environment and the following markers:
 
 - `UIKIT_SELECTION_GEOMETRY_PASS` and `UIKIT_SELECTION_BAND_PASS` for the
   selection fixture;
-- `UIKIT_UPDATE_LINK_VISIBILITY_PASS` for the update-link fixture;
+- `UIKIT_UPDATE_LINK_VISIBILITY_PASS` and `UIKIT_UPDATE_LINK_DEFAULT_PASS`
+  for the update-link fixture (`UIKIT_UPDATE_DEFAULT_PASS` in the complete
+  packaged client also checks the provider's default enabled property);
 - `UIKIT_LAYOUT_DIRECTION_PASS` for the RTL fixture or full packaged client.
 
 The direct update-link fixture exercises dispatcher eligibility; verifying real

@@ -93,6 +93,10 @@ typedef void (^OmniKitUpdateLinkHandler)(id updateLink, id updateInfo);
     self = [super init];
     if (self) {
         _actions = [NSMutableArray array];
+        // UIUpdateLink is enabled by default. Defer the legacy display link
+        // until there is an action to perform; factories still establish the
+        // weak view association before registering actions.
+        _enabled = YES;
         _preferredFrameRateRange = CAFrameRateRangeDefault;
     }
     return self;
@@ -139,9 +143,10 @@ typedef void (^OmniKitUpdateLinkHandler)(id updateLink, id updateInfo);
 }
 
 - (void)_ensureDisplayLink {
-    // A released view cannot reattach. Keep the requested enabled value but
-    // do not create an orphan display link. Non-view factories are unchanged.
-    if (_displayLink || (_tracksViewVisibility && !_trackedView)) {
+    // Only an enabled link with at least one action needs a driver. A
+    // released view cannot reattach, so keep its requested enabled value
+    // without creating an orphan display link.
+    if (!_enabled || _displayLink || _actions.count == 0 || (_tracksViewVisibility && !_trackedView)) {
         return;
     }
     OmniKitUpdateLinkTarget *target = [[OmniKitUpdateLinkTarget alloc] init];
@@ -171,6 +176,7 @@ typedef void (^OmniKitUpdateLinkHandler)(id updateLink, id updateInfo);
     entry.phase = phase;
     entry.handler = handler;
     [_actions addObject:entry];
+    [self _ensureDisplayLink];
 }
 
 - (void)addActionToPhase:(UIUpdateActionPhase *)phase target:(id)target selector:(SEL)selector {
@@ -179,6 +185,7 @@ typedef void (^OmniKitUpdateLinkHandler)(id updateLink, id updateInfo);
     entry.target = target;
     entry.selector = selector;
     [_actions addObject:entry];
+    [self _ensureDisplayLink];
 }
 
 - (void)addActionWithHandler:(OmniKitUpdateLinkHandler)handler {

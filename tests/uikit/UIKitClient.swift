@@ -164,6 +164,7 @@ struct UIKitClient {
         autoreleasepool {
             let first = UIUpdateLink(view: view)
             let second = UIUpdateLink(view: view)
+            precondition(first.isEnabled && second.isEnabled)
             first.isEnabled = true
             second.isEnabled = true
             second.isEnabled = false
@@ -174,6 +175,7 @@ struct UIKitClient {
             stopped = second
         }
         precondition(active == nil && stopped == nil)
+        print("UIKIT_UPDATE_DEFAULT_PASS enabled=true")
         print("UIKIT_UPDATE_LIFETIME_PASS active=released stopped=released")
     }
 
