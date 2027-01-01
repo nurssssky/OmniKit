@@ -65,7 +65,130 @@ extension SwiftUIClient {
         precondition(third != second && third == reference(width: 72, opacity: 0.25))
         precondition(appearances == 1)
         host.view.removeFromSuperview()
+        verifyVisualEffectSampling()
         print("SWIFTUI_VISUAL_PASS chain=5 widths=48,72 opacity=0.5,0.25 pixels=equal appearances=1")
+    }
+
+    @MainActor
+    private static func verifyVisualEffectSampling() {
+        struct Sample {
+            var leading: CGFloat = 24
+            var scaleAnchor: UnitPoint = .topLeading
+            var rotationAnchor: UnitPoint = .bottomTrailing
+            var perspective: CGFloat = 0.002
+            var blurOpaque = false
+            var opacity = 0.7
+
+            var projection: ProjectionTransform {
+                var value = ProjectionTransform(CGAffineTransform(translationX: 4, y: -2))
+                value.m13 = perspective
+                return value
+            }
+        }
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 140, height: 100))
+        let space: NamedCoordinateSpace = .named("visual-effect-sampling")
+        let local: LocalCoordinateSpace = .local
+        let top: CGFloat = 18
+        var appearances = 0
+        func item() -> some View {
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 8).fill(Color.blue)
+                Color.red.frame(width: 8, height: 9).padding(5)
+            }
+            .frame(width: 42, height: 34)
+        }
+        func container<V: View>(_ content: V, leading: CGFloat) -> some View {
+            ZStack(alignment: .topLeading) {
+                Color.white
+                content.padding(.leading, leading).padding(.top, top)
+            }
+            .frame(width: 140, height: 100, alignment: .topLeading)
+            .coordinateSpace(space)
+            .environment(\.layoutDirection, .leftToRight)
+        }
+        func fixture(_ sample: Sample) -> some View {
+            container(item().onAppear { appearances += 1 }
+                .visualEffect { effect, proxy in
+                    // Deliberately use pre-effect local and ancestor geometry:
+                    // the offset would drift if sampled through its own effect.
+                    let frame = proxy.frame(in: space)
+                    let localFrame = proxy.frame(in: local)
+                    return effect.scaleEffect(x: 0.70, y: 0.80, anchor: sample.scaleAnchor)
+                        .rotationEffect(.degrees(20), anchor: sample.rotationAnchor)
+                        .offset(x: frame.minX / 3 + localFrame.width / 6,
+                                y: frame.minY / 2 + localFrame.height / 4)
+                        .transformEffect(sample.projection)
+                        .blur(radius: 1.5, opaque: sample.blurOpaque)
+                        .opacity(sample.opacity)
+                }, leading: sample.leading)
+        }
+        // Independent expected coordinates: item is 42x34, with top and
+        // leading padding inside an explicitly left-to-right named frame.
+        func reference(_ sample: Sample) -> Data {
+            let native = UIHostingController(rootView: container(item()
+                .scaleEffect(x: 0.70, y: 0.80, anchor: sample.scaleAnchor)
+                .rotationEffect(.degrees(20), anchor: sample.rotationAnchor)
+                .offset(x: sample.leading / 3 + 42 / 6, y: top / 2 + 34 / 4)
+                .projectionEffect(sample.projection)
+                .blur(radius: 1.5, opaque: sample.blurOpaque)
+                .opacity(sample.opacity), leading: sample.leading))
+            window.addSubview(native.view)
+            native.view.frame = window.bounds
+            native.view.backgroundColor = .white
+            defer { native.view.removeFromSuperview() }
+            flush(native.view)
+            return snapshot(native.view).pngData()!
+        }
+        var sample = Sample()
+        let host = UIHostingController(rootView: fixture(sample))
+        window.addSubview(host.view)
+        host.view.frame = window.bounds
+        host.view.backgroundColor = .white
+        defer { host.view.removeFromSuperview() }
+        func pixels(_ sample: Sample) -> Data {
+            flush(host.view)
+            let actual = snapshot(host.view).pngData()!
+            precondition(actual == reference(sample), "Visual effect differs from native modifier reference")
+            // A second idle layout must not apply the sampled offset again.
+            flush(host.view)
+            precondition(snapshot(host.view).pngData()! == actual, "Visual effect geometry drifted")
+            return actual
+        }
+        var previous = pixels(sample)
+        // Change just one nonanimated anchor at a time.
+        sample.scaleAnchor = .bottomTrailing
+        host.rootView = fixture(sample)
+        var next = pixels(sample)
+        precondition(next != previous, "Scale anchor did not change rendering")
+        previous = next
+        sample.rotationAnchor = .topLeading
+        host.rootView = fixture(sample)
+        next = pixels(sample)
+        precondition(next != previous, "Rotation anchor did not change rendering")
+        previous = next
+        sample.perspective = -0.003
+        host.rootView = fixture(sample)
+        next = pixels(sample)
+        precondition(next != previous, "Projective transform did not change rendering")
+        previous = next
+        sample.leading = 45
+        host.rootView = fixture(sample)
+        next = pixels(sample)
+        precondition(next != previous, "Named-space position did not change rendering")
+        previous = next
+        sample.blurOpaque = true
+        host.rootView = fixture(sample)
+        next = pixels(sample)
+        // Some snapshot implementations may not expose the blur flag;
+        // report whether the native image oracle distinguished it.
+        let opaqueVisible = next != previous
+        previous = next
+        sample.opacity = 0.35
+        host.rootView = fixture(sample)
+        next = pixels(sample)
+        precondition(next != previous, "Opacity did not change rendering")
+        precondition(appearances == 1, "Visual effect remounted its content")
+        print("SWIFTUI_VISUAL_SAMPLING_PASS anchors=2 projection=changed named=updated local=stable opacity=changed opaqueVisible=\(opaqueVisible) appearances=1")
     }
 
     @MainActor

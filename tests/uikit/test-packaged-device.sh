@@ -84,6 +84,7 @@ grep -Fxq 'UIKIT_TRAIT_FILTER_PASS unchanged=0 unrelated=0 mixed=1 unregister=ok
 grep -Fxq 'UIKIT_TRAIT_RESTORE_PASS view=restored controller=light external=preserved' <<< "$output"
 grep -Fxq 'UIKIT_RESOURCES_PASS bundle=7x3 missingImage=empty missingColor=clear' <<< "$output"
 grep -Fxq 'POPOVER_FRAME_PASS child=20,40,80,50 self=bounds orphan=nil barCustom=ok barBare=nil' <<< "$output"
+grep -Fxq 'POPOVER_GEOMETRY_PASS guide=39,55,50,35 transformed=85,75,60,60 sameWindow=ok' <<< "$output"
 grep -Fxq 'SPRING_ANIMATE_PASS alpha=0.5->1.0 completed=true' <<< "$output"
 grep -Fxq 'UIKIT_TRAITS_PASS custom=2.5 style=dark overrides=ok viewReg=1 vcReg=1' <<< "$output"
 grep -Fxq 'UIACTION_PASS off=image on=selectedImage subtitle=ok' <<< "$output"

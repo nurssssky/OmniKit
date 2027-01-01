@@ -82,8 +82,60 @@ struct UIKitClient {
         print("UIKIT_LAYOUT_DIRECTION_PASS rtl=applied ltr=applied explicit=preserved restored=unspecified")
     }
 
+    static func verifyPopoverGeometry() {
+        // Both views are in the same owned UIWindow, as required by the
+        // public iOS 16 UIView rectangle conversion. Their nonzero offsets
+        // distinguish reference-local from window or owning-view coordinates.
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 400))
+        let reference = UIView(frame: CGRect(x: 40, y: 60, width: 300, height: 260))
+        let owner = UIView(frame: CGRect(x: 25, y: 35, width: 160, height: 140))
+        window.addSubview(reference)
+        reference.addSubview(owner)
+
+        let guide = UILayoutGuide()
+        owner.addLayoutGuide(guide)
+        // Absolute left/top constraints make the expected geometry independent
+        // of the current language direction. Force a real legacy layout before
+        // reading the guide's documented owning-view-local layoutFrame.
+        NSLayoutConstraint.activate([
+            guide.leftAnchor.constraint(equalTo: owner.leftAnchor, constant: 14),
+            guide.topAnchor.constraint(equalTo: owner.topAnchor, constant: 20),
+            guide.widthAnchor.constraint(equalToConstant: 50),
+            guide.heightAnchor.constraint(equalToConstant: 35),
+        ])
+        owner.setNeedsLayout()
+        owner.layoutIfNeeded()
+        precondition(guide.owningView === owner && owner.window === window && reference.window === window)
+        let guideLocal = CGRect(x: 14, y: 20, width: 50, height: 35)
+        let guideExpected = CGRect(x: 39, y: 55, width: 50, height: 35)
+        precondition(guide.layoutFrame == guideLocal)
+        precondition(owner.convert(guideLocal, to: reference) == guideExpected)
+        let guideSource: any UIPopoverPresentationControllerSourceItem = guide
+        precondition(guideSource.frame(in: reference) == guideExpected)
+
+        // UIKit documents frame as undefined with a nonidentity transform.
+        // Set bounds and center instead, then scale about the bounds center.
+        // A nonzero bounds origin detects an incorrect use of a zero-origin
+        // or already-superview-local rectangle in place of actual bounds.
+        let transformed = UIView()
+        owner.addSubview(transformed)
+        transformed.bounds = CGRect(x: 7, y: 11, width: 30, height: 20)
+        transformed.center = CGPoint(x: 90, y: 70)
+        transformed.transform = CGAffineTransform(scaleX: 2, y: 3)
+        precondition(transformed.window === window)
+        let transformedExpected = CGRect(x: 85, y: 75, width: 60, height: 60)
+        precondition(transformed.convert(transformed.bounds, to: reference) == transformedExpected)
+        let viewSource: any UIPopoverPresentationControllerSourceItem = transformed
+        precondition(viewSource.frame(in: reference) == transformedExpected)
+        withExtendedLifetime(window) {}
+        print("POPOVER_GEOMETRY_PASS guide=39,55,50,35 transformed=85,75,60,60 sameWindow=ok")
+    }
+
 #if OMNIKIT_LAYOUT_DIRECTION_HOST
-    static func main() { verifyLayoutDirectionOverrides() }
+    static func main() {
+        verifyLayoutDirectionOverrides()
+        verifyPopoverGeometry()
+    }
 #else
     static func verifyAccessibility() {
         let category = UIAccessibilityCustomAction.editCategory
@@ -172,6 +224,7 @@ struct UIKitClient {
         verifyActionOwnership()
         verifyAccessibility()
         verifyLayoutDirectionOverrides()
+        verifyPopoverGeometry()
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 300, height: 300))
         let root = UIView(frame: CGRect(x: 0, y: 0, width: 300, height: 300))
         let child = UIView(frame: CGRect(x: 20, y: 40, width: 80, height: 50))

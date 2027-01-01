@@ -6,6 +6,14 @@ import UIKit
 @main
 struct SwiftUIClient {
     static func main() {
+        // Keep the new timing-sensitive regression in its own bounded
+        // process instead of extending the existing 45-second suite.
+        if CommandLine.arguments.dropFirst().first == "--keyframe-interruption" {
+            verifyKeyframeInterruption()
+            print("SWIFTUI_KEYFRAME_INTERRUPTION_PACKAGED_COMPLETE")
+            return
+        }
+
         let leading = String(describing: ToolbarItemPlacement.topBarLeading)
         let navLeading = String(describing: ToolbarItemPlacement.navigationBarLeading)
         let trailing = String(describing: ToolbarItemPlacement.topBarTrailing)

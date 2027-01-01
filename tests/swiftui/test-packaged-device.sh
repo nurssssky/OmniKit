@@ -52,7 +52,7 @@ swiftc_bin="$THEOS/toolchain/linux/iphone/bin/swiftc"
     -emit-module-path "$work/LazyClientTypes.swiftmodule" \
     -emit-module-interface-path "$work/interfaces/LazyClientTypes.swiftinterface" \
     "$here/../../Tweaks/Compatibility/SwiftUI/LazyState.swift"
-compile_client 18.0 -Onone -I "$work/interfaces" -whole-module-optimization "$here/"{SwiftUIClient,SpringClient,ScrollClient,ScrollIDPositionClient,TransitionClient,EnvironmentClient,FeedbackClient,ColorClient,ContentClient,EffectClient,ShapeClient,SubviewClient,LazyStateClient,GestureClient,AnimationClock,KeyframeClient,TransactionClient,PhaseClient,ScrollTargetClient,ContainerClient,PresentationClient,MeshClient,ShaderClient,KeyPressClient,SearchClient,ControlStyleClient,TextRendererClient,InvalidatableContentClient}.swift -o "$work/SwiftUIClient.o"
+compile_client 18.0 -Onone -I "$work/interfaces" -whole-module-optimization "$here/"{SwiftUIClient,SpringClient,ScrollClient,ScrollIDPositionClient,TransitionClient,EnvironmentClient,FeedbackClient,ColorClient,ContentClient,EffectClient,ShapeClient,SubviewClient,LazyStateClient,GestureClient,AnimationClock,KeyframeClient,KeyframeInterruptionClient,TransactionClient,PhaseClient,ScrollTargetClient,ContainerClient,PresentationClient,MeshClient,ShaderClient,KeyPressClient,SearchClient,ControlStyleClient,TextRendererClient,InvalidatableContentClient}.swift -o "$work/SwiftUIClient.o"
 "${LD64_LLD:-$(command -v ld64.lld || echo "$darwin_bundle/toolset/bin/orig/ld64.lld")}" -arch arm64 \
     -platform_version ios 16.0 16.5 -syslibroot "$legacy_sdk" \
     -L"$legacy_sdk/usr/lib/swift" -ignore_auto_link \
@@ -317,7 +317,7 @@ output=$(ssh "${ssh_opts[@]}" "$tablet" "sh -s '$remote'" <<'DEVICE'
 set -eu
 cd "$1"
 uname -m
-run="timeout 45 ./SwiftUIClient && echo SWIFTUI_CLIENT_EXITED && timeout 15 ./ModernProtocols && timeout 15 ./LayoutClient && timeout 15 ./test_runtime_functions && echo SWIFTUI_METADATA_COMPLETE"
+run="timeout 60 ./SwiftUIClient && echo SWIFTUI_CLIENT_EXITED && timeout 60 ./SwiftUIClient --keyframe-interruption && echo SWIFTUI_KEYFRAME_INTERRUPTION_CLIENT_EXITED && timeout 15 ./ModernProtocols && timeout 15 ./LayoutClient && timeout 15 ./test_runtime_functions && echo SWIFTUI_METADATA_COMPLETE"
 if [ "$(id -u)" = 0 ]; then
     chmod 755 "$1"
     exec /var/jb/usr/bin/su mobile -c "cd '$1' && $run"
@@ -352,7 +352,9 @@ grep -Fxq 'SWIFTUI_CONTENT_PASS builders=1,2,3 pixels=equal search=distinct desc
 grep -Fxq 'SWIFTUI_ACCESSIBILITY_PASS preserved=5 disabled=16 labelPixels=equal' <<< "$output"
 grep -Fxq 'SWIFTUI_DIRECTION_PASS fixed=stable explicit=mirrored automatic=rtl' <<< "$output"
 grep -Fxq 'SWIFTUI_VISUAL_PASS chain=5 widths=48,72 opacity=0.5,0.25 pixels=equal appearances=1' <<< "$output"
+grep -Eq '^SWIFTUI_VISUAL_SAMPLING_PASS anchors=2 projection=changed named=updated local=stable opacity=changed opaqueVisible=(true|false) appearances=1$' <<< "$output"
 grep -Fxq 'SWIFTUI_SCROLL_EFFECT_PASS gray=0,128,64 interpolated=28 inset=51 animated=128,255' <<< "$output"
+grep -Fxq 'SWIFTUI_SCROLL_CURVE_PASS easeIn=175,87 easeOut=80,40' <<< "$output"
 grep -Fxq 'SWIFTUI_SHAPEVIEW_PASS fill=equal stroke=equal border=equal placeholder=system capsule=equal' <<< "$output"
 grep -Fxq 'SWIFTUI_SHAPES_PASS operations=6 samples=90 lineSplit=10' <<< "$output"
 grep -Fxq 'SWIFTUI_LAZY_STATE_PASS initial=11 binding=23 retained=23 direct=31 recreated=53 optional=nil' <<< "$output"
@@ -361,6 +363,13 @@ grep -Fxq 'SWIFTUI_MAGNIFY_PASS delta=0.03 masks=3 pixels=equal' <<< "$output"
 grep -Fxq 'SWIFTUI_SUBVIEWS_PASS children=3 ids=distinct slice=1..<3 values=typed,nil copied=independent pixels=equal reorder=stable' <<< "$output"
 grep -Fxq 'SWIFTUI_TIMELINE_PASS move=2 linear=3,5 cubic=11 parallel=13,5,3 branches=2 spring=19' <<< "$output"
 grep -Fxq 'SWIFTUI_KEYFRAMES_PASS triggers=1,2 retained=0.25 final=0.75 interrupted=true appearances=1 once=11 repeat=stopped' <<< "$output"
+grep -Fxq 'SWIFTUI_KEYFRAME_RETARGET_CUBIC_PASS prior=120,-80 momentum=both target=exact tracks=independent' <<< "$output"
+grep -Fxq 'SWIFTUI_KEYFRAME_RETARGET_SPRING_PASS prior=120,-80 momentum=both target=exact tracks=independent' <<< "$output"
+grep -Fxq 'SWIFTUI_KEYFRAME_RETARGET_OVERRIDE_PASS explicit=preserved target=exact' <<< "$output"
+grep -Fxq 'SWIFTUI_KEYFRAME_RETARGET_SETTLED_PASS terminal=rest target=exact' <<< "$output"
+grep -Fxq 'SWIFTUI_KEYFRAME_INTERRUPTION_PUBLIC_PASS cubic=momentum spring=momentum explicit=override terminal=rest tracks=independent' <<< "$output"
+grep -Fxq 'SWIFTUI_KEYFRAME_INTERRUPTION_PACKAGED_COMPLETE' <<< "$output"
+grep -Fxq 'SWIFTUI_KEYFRAME_INTERRUPTION_CLIENT_EXITED' <<< "$output"
 grep -Fxq 'SWIFTUI_TRANSACTION_PASS keys=91,42 nil=explicit copy=12 binding=17 scope=43 lifetime=released changed=2,1' <<< "$output"
 grep -Fxq 'SWIFTUI_PHASE_PASS trigger=0,1,2,0 twice=true appearances=1 loop=4,9,4,9,4 detached=true' <<< "$output"
 grep -Fxq 'SWIFTUI_COMPLETION_PASS disabled=nil curve=delayed speed=2 repeated=2 spring=logical,removed once=true' <<< "$output"

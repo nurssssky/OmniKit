@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Host-only compile/link gate for the owned UIKit selection and layout-direction
-# regressions. It does not sign, install, run, or contact any device.
+# Host-only compile/link gate for the owned UIKit selection, update-link and
+# layout-direction regressions. It does not sign, install, run, or contact any
+# device. Set OUTPUT_DIR to retain the three unsigned fixture executables.
 set -euo pipefail
 export LC_ALL=C
 
@@ -17,8 +18,41 @@ module="$root/Tweaks/Compatibility/UIKit"
 resource_module="$root/Tweaks/Compatibility/DeveloperToolsSupport"
 export LD_LIBRARY_PATH="$THEOS/compat${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 
+# Opt-in artifact retention. Require a new or empty directory and do not
+# follow a destination-directory symlink or overwrite any existing file.
+output_dir=
+validate_output_dir() {
+    if [[ -L $output_dir || ( -e $output_dir && ! -d $output_dir ) ]]; then
+        echo "OUTPUT_DIR must be a new or empty directory, not a file or symlink: $output_dir" >&2
+        exit 1
+    fi
+    if [[ -d $output_dir ]]; then
+        local first_entry
+        first_entry=$(find "$output_dir" -mindepth 1 -maxdepth 1 -print -quit)
+        if [[ -n $first_entry ]]; then
+            echo "OUTPUT_DIR must be empty: $output_dir" >&2
+            exit 1
+        fi
+    elif [[ ! -d $(dirname -- "$output_dir") ]]; then
+        echo "OUTPUT_DIR parent must already exist: $output_dir" >&2
+        exit 1
+    fi
+}
+if [[ ${OUTPUT_DIR+x} ]]; then
+    if [[ -z $OUTPUT_DIR ]]; then
+        echo 'OUTPUT_DIR must not be empty' >&2
+        exit 1
+    fi
+    # Normalize relative paths without resolving away a destination symlink.
+    output_dir=$(realpath -ms -- "$OUTPUT_DIR")
+    validate_output_dir
+fi
+
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+# Swift 5.8 can retain TemporaryDirectory.* compiler intermediates. Confine
+# that spill to this exact private workdir so the existing trap removes it.
+export TMPDIR="$work"
 if [[ -f $provider ]]; then
     dpkg-deb -x "$provider" "$work/package"
     provider="$work/package/var/jb/Library/OmniKit"
@@ -94,8 +128,30 @@ swift_common=(
     | sort -u > "$work/bindings"
 comm -12 "$work/imports" "$work/exports" > "$work/expected"
 diff -u "$work/expected" "$work/bindings"
+grep -Fxq '_$sSo41UIPopoverPresentationControllerSourceItemP5UIKitE5frame2inSo6CGRectVSgSo6UIViewC_tF' "$work/bindings"
 grep -Fxq '_$s5UIKit15UIMutableTraitsPAAE15layoutDirectionSo024UITraitEnvironmentLayoutE0Vvs' "$work/bindings"
 grep -Fxq '_$sSo6UIViewC5UIKitE14traitOverridesAC07UITraitD0Vvg' "$work/bindings"
 grep -Fxq '_$sSo6UIViewC5UIKitE14traitOverridesAC07UITraitD0Vvs' "$work/bindings"
 printf 'UIKIT_HOST_BOUND_COUNT=%s\n' "$(wc -l < "$work/bindings")"
 echo 'UIKIT_HOST_LINK_PASS selection=linked layoutDirection=linked runtime=not-run'
+
+# The default remains an ephemeral host test. Retain only the three owned
+# client executables after every compile/link/export check has succeeded.
+# Direct-source clients must never also link the packaged copies of the same
+# classes; the RTL client instead requires the original package providers.
+if [[ -n $output_dir ]]; then
+    validate_output_dir
+    if [[ ! -d $output_dir ]]; then
+        mkdir -- "$output_dir"
+    fi
+    fixtures=(TextSelectionGeometryClient UpdateLinkVisibilityClient LayoutDirectionClient)
+    for fixture in "${fixtures[@]}"; do
+        # -n prevents accidental overwriting even if a file appears after the
+        # empty-directory check. cmp verifies the retained bytes.
+        cp -n -- "$work/$fixture" "$output_dir/$fixture"
+        cmp -- "$work/$fixture" "$output_dir/$fixture"
+        printf 'UIKIT_HOST_ARTIFACT_SHA256 '
+        (cd "$output_dir" && sha256sum -- "$fixture")
+    done
+    echo 'UIKIT_HOST_ARTIFACTS_RETAINED count=3 runtime=not-run'
+fi

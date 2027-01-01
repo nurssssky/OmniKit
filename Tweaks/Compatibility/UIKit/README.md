@@ -78,7 +78,7 @@ packages.
   symbols in `UIKitClient`) and runtime behavior on `iPad6,4`
   (`iPadOS 16.7.16`).
 
-## Owned host-only selection and layout-direction link gate
+## Owned host-only selection, update-link and layout-direction link gate
 
 Run this test against a built experimental package (or a directory containing
 `libOmniKitUIKit.dylib` and `libOmniKitResources.dylib`) with the configured
@@ -87,6 +87,21 @@ Linux Theos toolchain and `llvm-nm` on `PATH`:
 ```sh
 THEOS=/path/to/theos bash tests/uikit/test-host-link.sh path/to/package.deb
 ```
+
+By default all temporary output is removed. To retain only the three unsigned
+owned client executables after successful linkage, specify a new or empty
+(non-symlink) output directory whose parent already exists:
+
+```sh
+OUTPUT_DIR=/path/to/empty-or-new-folder THEOS=/path/to/theos \
+    bash tests/uikit/test-host-link.sh path/to/package.deb
+```
+
+The script prints the SHA-256 for each retained executable and refuses to
+overwrite existing files. The RTL client expects the same UIKit and Resources
+provider dylibs from the original package at runtime; they are not copied
+into the artifact directory. The two direct-source fixtures use only public
+legacy system frameworks, not the package implementations of their classes.
 
 This test never signs, installs, runs, or contacts a device. It compiles and
 ordinarily links three owned arm64 iOS 16 clients:
@@ -112,7 +127,19 @@ ordinarily links three owned arm64 iOS 16 clients:
   style behavior.
 
 The full `test-packaged-device.sh` still exercises its existing suite and the
-layout-direction regression when run in an authorized environment. The
-separate selection/update-link fixtures and the native RTL regression require
-ordinary authorized iOS execution; the host-link PASS is not a runtime or visual
-verification.
+layout-direction regression when run in an authorized environment. It does not
+exercise the separate direct-source fixtures. Their runtime acceptance requires
+an ordinary authorized iOS execution environment and the following markers:
+
+- `UIKIT_SELECTION_GEOMETRY_PASS` and `UIKIT_SELECTION_BAND_PASS` for the
+  selection fixture;
+- `UIKIT_UPDATE_LINK_VISIBILITY_PASS` for the update-link fixture;
+- `UIKIT_LAYOUT_DIRECTION_PASS` for the RTL fixture or full packaged client.
+
+The direct update-link fixture exercises dispatcher eligibility; verifying real
+visible-window display refresh in a packaged client requires an owned visible
+scene and ordinary authorized runtime. The existing packaged client emits its
+`updateFired` result but does not require `true`, and its hidden window is not
+proof of a live visible-window scheduler. The host-link and
+`UIKIT_HOST_ARTIFACTS_RETAINED` markers are not runtime or visual verification.
+No device execution is required by this host gate.
