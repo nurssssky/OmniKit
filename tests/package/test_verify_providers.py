@@ -132,6 +132,31 @@ class MachOTests(unittest.TestCase):
         with self.assertRaises(ValueError): parse_macho(image(cmds))
         with self.assertRaises(ValueError): parse_macho(image(basic_commands()[1:]))
 
+    def test_legacy_ios_version_and_foreign_platform_commands(self):
+        legacy = lambda kind: struct.pack('<4I', kind, 16, 0x100000, 0x100500)
+        commands = basic_commands()
+        commands[1] = legacy(0x25)  # LC_VERSION_MIN_IPHONEOS
+        self.assertEqual(parse_macho(image(commands)), parse_macho(image(basic_commands())))
+        for kind in (0x24, 0x2F, 0x30):  # macOS, tvOS, watchOS
+            commands[1] = legacy(kind)
+            with self.subTest(kind=kind), self.assertRaises(ValueError):
+                parse_macho(image(commands))
+        commands[1] = struct.pack('<6I', 0x25, 24, 0x100000, 0x100500, 0, 0)
+        with self.assertRaises(ValueError):
+            parse_macho(image(commands))
+
+    def test_platform_commands_are_mutually_exclusive(self):
+        commands = basic_commands()
+        for kind in (0x24, 0x25, 0x2F, 0x30):
+            legacy = struct.pack('<4I', kind, 16, 0x100000, 0x100500)
+            for mixed in (commands + [legacy], [legacy] + commands):
+                with self.subTest(kind=kind, first=mixed[0]), self.assertRaises(ValueError):
+                    parse_macho(image(mixed))
+        old = struct.pack('<4I', 0x25, 16, 0x100000, 0x100500)
+        commands[1] = old
+        with self.assertRaises(ValueError):
+            parse_macho(image(commands + [old]))
+
 
 class ExportTests(unittest.TestCase):
     def test_exact_and_manifest(self):

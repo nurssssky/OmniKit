@@ -38,6 +38,8 @@ MANIFESTS = {
     'libOmniKitConcurrency.dylib': 'Concurrency/exports.txt',
     'libOmniKitFoundation.dylib': 'Foundation/exports.txt',
 }
+# All legacy version-min commands are mutually exclusive with LC_BUILD_VERSION.
+LEGACY_PLATFORM_KINDS = {0x24: 1, 0x25: 2, 0x2F: 3, 0x30: 4}
 LOAD_KINDS = {0xC: 'LC_LOAD_DYLIB', 0x80000018: 'LC_LOAD_WEAK_DYLIB',
               0x8000001F: 'LC_REEXPORT_DYLIB', 0x20: 'LC_LAZY_LOAD_DYLIB',
               0x80000023: 'LC_LOAD_UPWARD_DYLIB'}
@@ -144,16 +146,16 @@ def parse_macho(data):
             path = load_string(command, 12)
             require(path not in rpaths, 'duplicate rpath')
             rpaths.append(path)
-        elif kind in (0x32, 0x25):
+        elif kind == 0x32 or kind in LEGACY_PLATFORM_KINDS:
             require(platform is None, 'duplicate platform version command')
             if kind == 0x32:
                 require(size >= 24, 'short build version command')
                 platform_id, minimum, sdk, ntools = struct.unpack_from('<4I', command, 8)
                 require(size == 24 + ntools * 8, 'invalid build version tools table')
             else:
-                require(size == 16, 'invalid iPhoneOS version command')
+                require(size == 16, 'invalid legacy platform version command')
                 minimum, sdk = struct.unpack_from('<II', command, 8)
-                platform_id = 2
+                platform_id = LEGACY_PLATFORM_KINDS[kind]
             require(platform_id == 2, 'expected iOS device platform')
             platform = {'platform': 'ios', 'minimum_os': version(minimum), 'sdk': version(sdk)}
         elif kind in (0x22, 0x80000022):

@@ -46,7 +46,9 @@ policy with new actual build evidence rather than weakening a failed check.
 For each actual thin arm64, two-level iOS dylib, the binary load-command parser
 checks bounds and extracts install name/version, exact minOS/SDK, runpath list,
 load/weak/re-export/upward/lazy dependency names and compatibility/current
-versions. Package-owned edges must resolve by exact install ID and match the
+versions. Exactly one platform version command is allowed: either an iOS-device
+`LC_BUILD_VERSION` or legacy `LC_VERSION_MIN_IPHONEOS`. Legacy macOS, tvOS or
+watchOS commands fail, including conflicting or duplicate declarations. Package-owned edges must resolve by exact install ID and match the
 intended graph, including SwiftUI → Resources/Symbols/Observation, UIKit →
 Resources and opt-in TextSelection → Core extras. Darwin shims must re-export
 native libswiftDarwin with no local exports. Unknown `@rpath` dependencies,
