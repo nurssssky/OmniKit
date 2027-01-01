@@ -662,7 +662,14 @@ internal struct RFC3986Parser: URLParserProtocol {
             }
         }
 
-        if let port = parseInfo.port {
+        // Repair other components without changing the authority. A valid
+        // decimal port may have leading zeroes or exceed Int's range; an
+        // Int conversion must not silently erase the explicit port.
+        if let portString = parseInfo.portString, !portString.isEmpty, validate(portString: portString) {
+            finalURLString += ":\(portString)"
+        } else if let port = parseInfo.port {
+            // Preserve the existing addressbook-specific nonnumeric port
+            // behavior and the normalization of empty ports.
             finalURLString += ":\(port)"
         }
 
