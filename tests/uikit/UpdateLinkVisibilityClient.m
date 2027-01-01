@@ -27,12 +27,16 @@
 
 @interface FixtureActionTarget : NSObject
 @property (nonatomic) NSUInteger callbacks;
+@property (nonatomic, copy, nullable) void (^observation)(void);
 - (void)onUpdate:(UIUpdateLink *)owner info:(UIUpdateInfo *)info;
 @end
 @implementation FixtureActionTarget
 - (void)onUpdate:(UIUpdateLink *)owner info:(UIUpdateInfo *)info {
     assert(owner.currentUpdateInfo == info);
     self.callbacks++;
+    if (self.observation) {
+        self.observation();
+    }
 }
 @end
 
@@ -44,6 +48,137 @@ static CADisplayLink *ownedDriver(UIUpdateLink *link) {
     id driver = object_getIvar(link, ivar);
     assert(driver == nil || [driver isKindOfClass:CADisplayLink.class]);
     return driver;
+}
+
+// Only inspect the storage in our direct-source implementation, never an
+// Apple object's implementation. This also distinguishes a pruned entry
+// from one that merely happens to be skipped at callback time.
+static NSUInteger ownedActionCount(UIUpdateLink *link) {
+    Ivar ivar = class_getInstanceVariable(UIUpdateLink.class, "_actions");
+    assert(ivar != NULL);
+    NSArray *actions = object_getIvar(link, ivar);
+    assert([actions isKindOfClass:NSArray.class]);
+    return actions.count;
+}
+
+static void verifyExpiredTargets(FixtureVisibilityWindow *window, UIView *view, UIUpdateInfo *info) {
+    assert(view.window == window && !window.isHidden);
+    UIUpdateLink *targetOnly = [UIUpdateLink updateLinkForView:view];
+    __weak FixtureActionTarget *expiredTarget;
+    CADisplayLink *expiredDriver;
+    @autoreleasepool {
+        __attribute__((objc_precise_lifetime)) FixtureActionTarget *target = [[FixtureActionTarget alloc] init];
+        expiredTarget = target;
+        [targetOnly addActionWithTarget:target selector:@selector(onUpdate:info:)];
+        expiredDriver = ownedDriver(targetOnly);
+        assert(expiredDriver != nil && ownedActionCount(targetOnly) == 1);
+        [targetOnly _dispatchUpdateInfo:info];
+        assert(target.callbacks == 1);
+    }
+    assert(expiredTarget == nil && targetOnly.isEnabled && ownedDriver(targetOnly) == expiredDriver);
+    // The old implementation left this driver's dead entry running even
+    // when the associated window was hidden. Exercise the real tick path.
+    window.fixtureVisible = NO;
+    [targetOnly _handleDisplayLink:expiredDriver];
+    assert(targetOnly.isEnabled && ownedDriver(targetOnly) == nil && ownedActionCount(targetOnly) == 0);
+    window.fixtureVisible = YES;
+    targetOnly.enabled = NO;
+    targetOnly.enabled = YES;
+    assert(ownedDriver(targetOnly) == nil && targetOnly.isEnabled);
+    __block NSUInteger restarted = 0;
+    [targetOnly addActionWithHandler:^(id owner, id updateInfo) {
+        assert([(UIUpdateLink *)owner currentUpdateInfo] == updateInfo);
+        restarted++;
+    }];
+    assert(ownedDriver(targetOnly) != nil && ownedDriver(targetOnly) != expiredDriver);
+    [targetOnly _handleDisplayLink:expiredDriver];
+    assert(restarted == 0);
+    [targetOnly _dispatchUpdateInfo:info];
+    assert(restarted == 1);
+    targetOnly.enabled = NO;
+
+    // A target can disappear while the driver is disabled, without any tick
+    // to trim it. Reenable should not recreate a driver for that empty action.
+    UIUpdateLink *disabledTarget = [UIUpdateLink updateLinkForView:view];
+    __weak FixtureActionTarget *expiredWhileDisabled;
+    @autoreleasepool {
+        __attribute__((objc_precise_lifetime)) FixtureActionTarget *target = [[FixtureActionTarget alloc] init];
+        expiredWhileDisabled = target;
+        [disabledTarget addActionWithTarget:target selector:@selector(onUpdate:info:)];
+        assert(ownedDriver(disabledTarget) != nil);
+        disabledTarget.enabled = NO;
+        assert(ownedDriver(disabledTarget) == nil);
+    }
+    assert(expiredWhileDisabled == nil && ownedActionCount(disabledTarget) == 1);
+    disabledTarget.enabled = YES;
+    assert(disabledTarget.isEnabled && ownedDriver(disabledTarget) == nil && ownedActionCount(disabledTarget) == 0);
+    disabledTarget.enabled = NO;
+
+    // Release a weak target from an earlier live handler in the same update.
+    // Add a new handler reentrantly: it belongs to the next snapshot, not this
+    // one. A nested update must not overwrite the outer currentUpdateInfo.
+    UIUpdateLink *mixed = [UIUpdateLink updateLinkForView:view];
+    __block FixtureActionTarget *midTarget = [[FixtureActionTarget alloc] init];
+    __weak FixtureActionTarget *midWeak = midTarget;
+    __block NSUInteger targetCalls = 0;
+    __block NSUInteger mixedCalls = 0;
+    __block NSUInteger addedCalls = 0;
+    __block BOOL added = NO;
+    midTarget.observation = ^{ targetCalls++; };
+    [mixed addActionWithHandler:^(id owner, id updateInfo) {
+        UIUpdateLink *link = owner;
+        mixedCalls++;
+        midTarget = nil;
+        if (!added) {
+            added = YES;
+            [link addActionWithHandler:^(id addedOwner, id addedInfo) {
+                assert([(UIUpdateLink *)addedOwner currentUpdateInfo] == addedInfo);
+                addedCalls++;
+            }];
+            [link _dispatchUpdateInfo:updateInfo];
+            assert(link.currentUpdateInfo == updateInfo);
+        }
+    }];
+    [mixed addActionWithTarget:midTarget selector:@selector(onUpdate:info:)];
+    CADisplayLink *mixedDriver = ownedDriver(mixed);
+    assert(mixedDriver != nil && ownedActionCount(mixed) == 2);
+    [mixed _dispatchUpdateInfo:info];
+    assert(midWeak == nil && targetCalls == 0 && mixedCalls == 1 && addedCalls == 0);
+    assert(mixed.currentUpdateInfo == nil && ownedActionCount(mixed) == 2 && ownedDriver(mixed) == mixedDriver);
+    [mixed _dispatchUpdateInfo:info];
+    assert(mixedCalls == 2 && addedCalls == 1 && targetCalls == 0);
+    mixed.enabled = NO;
+
+    // Disabling and reenabling inside an action invalidates the old driver.
+    // Its remaining snapshot is stale; a fresh driver may run the next batch.
+    UIUpdateLink *reset = [UIUpdateLink updateLinkForView:view];
+    __block NSUInteger resetFirst = 0;
+    __block NSUInteger resetSecond = 0;
+    __block BOOL resetOnce = NO;
+    [reset addActionWithHandler:^(id owner, id updateInfo) {
+        UIUpdateLink *link = owner;
+        assert(link.currentUpdateInfo == updateInfo);
+        resetFirst++;
+        if (!resetOnce) {
+            resetOnce = YES;
+            link.enabled = NO;
+            link.enabled = YES;
+        }
+    }];
+    [reset addActionWithHandler:^(id owner, id updateInfo) {
+        assert([(UIUpdateLink *)owner currentUpdateInfo] == updateInfo);
+        resetSecond++;
+    }];
+    CADisplayLink *resetDriver = ownedDriver(reset);
+    [reset _dispatchUpdateInfo:info];
+    assert(resetFirst == 1 && resetSecond == 0 && reset.currentUpdateInfo == nil);
+    assert(reset.isEnabled && ownedDriver(reset) != nil && ownedDriver(reset) != resetDriver);
+    [reset _handleDisplayLink:resetDriver];
+    assert(resetFirst == 1 && resetSecond == 0);
+    [reset _dispatchUpdateInfo:info];
+    assert(resetFirst == 2 && resetSecond == 1);
+    reset.enabled = NO;
+    puts("UIKIT_UPDATE_LINK_EXPIRED_TARGET_PASS hidden=stopped disabled=quiet restart=called mixed=preserved midDispatch=pruned nested=ignored reset=terminal");
 }
 
 int main(void) {
@@ -206,6 +341,8 @@ int main(void) {
         [nonView _dispatchUpdateInfo:info];
         assert(genericCallbacks == 1);
         nonView.enabled = NO;
+
+        verifyExpiredTargets(window, view, info);
 
         // Rechecking between callbacks prevents stale work after an earlier
         // action in the same update detaches its view.

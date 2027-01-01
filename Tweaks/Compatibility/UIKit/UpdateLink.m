@@ -40,9 +40,15 @@ typedef void (^OmniKitUpdateLinkHandler)(id updateLink, id updateInfo);
 @property (nonatomic, copy, nullable) OmniKitUpdateLinkHandler handler;
 @property (nonatomic, weak, nullable) id target;
 @property (nonatomic, assign, nullable) SEL selector;
+- (BOOL)hasLiveTarget;
 @end
 
 @implementation OmniKitUpdateActionEntry
+- (BOOL)hasLiveTarget {
+    // Test our weak storage directly, without keeping a getter's returned
+    // object alive across callbacks in the current run-loop autorelease pool.
+    return _target != nil;
+}
 @end
 
 @interface UIUpdateLink : NSObject
@@ -142,11 +148,33 @@ typedef void (^OmniKitUpdateLinkHandler)(id updateLink, id updateInfo);
     return link;
 }
 
+- (BOOL)_hasLiveActionsAfterPruningExpiredTargets {
+    // Preserve this adapter's weak target ownership. A dead target cannot
+    // perform an action; its entry must not keep an otherwise idle driver.
+    for (NSUInteger index = _actions.count; index > 0; index--) {
+        OmniKitUpdateActionEntry *entry = _actions[index - 1];
+        if (!entry.handler && ![entry hasLiveTarget]) {
+            [_actions removeObjectAtIndex:index - 1];
+        }
+    }
+    return _actions.count > 0;
+}
+
+- (void)_stopDriverIfNoLiveActions {
+    if (![self _hasLiveActionsAfterPruningExpiredTargets]) {
+        [_displayLink invalidate];
+        _displayLink = nil;
+    }
+}
+
 - (void)_ensureDisplayLink {
-    // Only an enabled link with at least one action needs a driver. A
+    // Only an enabled link with at least one live action needs a driver. A
     // released view cannot reattach, so keep its requested enabled value
     // without creating an orphan display link.
-    if (!_enabled || _displayLink || _actions.count == 0 || (_tracksViewVisibility && !_trackedView)) {
+    if (!_enabled || _displayLink) {
+        return;
+    }
+    if (![self _hasLiveActionsAfterPruningExpiredTargets] || (_tracksViewVisibility && !_trackedView)) {
         return;
     }
     OmniKitUpdateLinkTarget *target = [[OmniKitUpdateLinkTarget alloc] init];
@@ -221,39 +249,59 @@ typedef void (^OmniKitUpdateLinkHandler)(id updateLink, id updateInfo);
     return window != nil && !window.isHidden;
 }
 
+- (BOOL)_prepareUpdateDispatch {
+    // A nested run loop cannot replace an update's currently dispatched info.
+    if (!_enabled || _currentInfo) {
+        return NO;
+    }
+    // Prune before the visibility gate: even a hidden or detached live view
+    // must not keep polling when all its weak targets have disappeared.
+    [self _stopDriverIfNoLiveActions];
+    return _actions.count > 0 && [self _prepareActionDispatch];
+}
+
+- (void)_dispatchPreparedUpdateInfo:(UIUpdateInfo *)info {
+    CADisplayLink *dispatchDriver = _displayLink;
+    _currentInfo = info;
+    NSArray<OmniKitUpdateActionEntry *> *snapshot = [_actions copy];
+    @try {
+        for (OmniKitUpdateActionEntry *entry in snapshot) {
+            // A handler may detach its view or disable/reenable the link.
+            // Its previous invalidated driver must not continue an old batch.
+            if (_displayLink != dispatchDriver || ![self _prepareActionDispatch]) {
+                break;
+            }
+            if (entry.handler) {
+                entry.handler(self, info);
+            } else if (entry.selector) {
+                // The preceding handler may have released this weak target.
+                id target = entry.target;
+                IMP imp = [target methodForSelector:entry.selector];
+                if (imp) {
+                    void (*fn)(id, SEL, id, id) = (void (*)(id, SEL, id, id))imp;
+                    fn(target, entry.selector, self, info);
+                }
+            }
+        }
+    } @finally {
+        _currentInfo = nil;
+        // Prune targets lost during callbacks, not newly registered live
+        // actions. Snapshot semantics leave those for the next update.
+        [self _stopDriverIfNoLiveActions];
+    }
+}
+
 - (void)_handleDisplayLink:(CADisplayLink *)link {
-    if (!_enabled || link != _displayLink) {
+    if (!_enabled || link != _displayLink || ![self _prepareUpdateDispatch]) {
         return;
     }
-    if (![self _prepareActionDispatch]) {
-        return;
-    }
-    [self _dispatchUpdateInfo:[[UIUpdateInfo alloc] initWithDisplayLink:link]];
+    [self _dispatchPreparedUpdateInfo:[[UIUpdateInfo alloc] initWithDisplayLink:link]];
 }
 
 - (void)_dispatchUpdateInfo:(UIUpdateInfo *)info {
-    if (![self _prepareActionDispatch]) {
-        return;
+    if ([self _prepareUpdateDispatch]) {
+        [self _dispatchPreparedUpdateInfo:info];
     }
-    _currentInfo = info;
-    NSArray<OmniKitUpdateActionEntry *> *snapshot = [_actions copy];
-    for (OmniKitUpdateActionEntry *entry in snapshot) {
-        // A handler may detach its view or disable the link during dispatch.
-        if (![self _prepareActionDispatch]) {
-            break;
-        }
-        if (entry.handler) {
-            entry.handler(self, info);
-        } else if (entry.selector) {
-            id target = entry.target;
-            IMP imp = [target methodForSelector:entry.selector];
-            if (imp) {
-                void (*fn)(id, SEL, id, id) = (void (*)(id, SEL, id, id))imp;
-                fn(target, entry.selector, self, info);
-            }
-        }
-    }
-    _currentInfo = nil;
 }
 
 @end

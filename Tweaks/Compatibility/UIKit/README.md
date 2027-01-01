@@ -65,7 +65,10 @@ packages.
   `CADisplayLink.timestamp` / `targetTimestamp`. The link starts enabled, as
   documented, but does not allocate a legacy display link before its first
   action. Explicit disable prevents action registration from starting the
-  driver, and reenable preserves the frame-rate preference. A view-based link
+  driver, and reenable preserves the frame-rate preference. Expired weak
+  target actions are pruned even for hidden windows; a link with no remaining
+  live actions stops polling without changing its requested enabled state,
+  and a newly registered live action can restart it. A view-based link
   keeps a weak reference to its view and dispatches actions only while it belongs to a
   non-hidden window; detach/hide stops actions without changing the requested
   enabled state, reattach/show resumes them, and a released view stops its
@@ -152,9 +155,10 @@ an ordinary authorized iOS execution environment and the following markers:
 - `UIKIT_SELECTION_GEOMETRY_PASS`, `UIKIT_SELECTION_BAND_PASS`,
   `UIKIT_SELECTION_CONTAINER_PASS`, and `UIKIT_SELECTION_CONTAINER_LIFETIME_PASS`
   for the selection fixture;
-- `UIKIT_UPDATE_LINK_VISIBILITY_PASS` and `UIKIT_UPDATE_LINK_DEFAULT_PASS`
-  for the update-link fixture (`UIKIT_UPDATE_DEFAULT_PASS` in the complete
-  packaged client also checks the provider's default enabled property);
+- `UIKIT_UPDATE_LINK_VISIBILITY_PASS`, `UIKIT_UPDATE_LINK_DEFAULT_PASS`,
+  and `UIKIT_UPDATE_LINK_EXPIRED_TARGET_PASS` for the update-link fixture
+  (`UIKIT_UPDATE_DEFAULT_PASS` in the complete packaged client also checks
+  the provider's default enabled property);
 - `UIKIT_LAYOUT_DIRECTION_PASS` and `UIKIT_TRAIT_TOKEN_LIFETIME_PASS` for the
   shared host-link fixture or full packaged client.
 
