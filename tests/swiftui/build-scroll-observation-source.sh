@@ -4,13 +4,13 @@ set -euo pipefail
 export LC_ALL=C
 repo=${1:?Supply OmniKit checkout}
 fixture=${2:?Supply owned ScrollObservationLifecycleClient.swift}
-out=${3:?Supply isolated output directory}
+requested_out=${3:?Supply a new or empty isolated output directory}
 repo=$(cd "$repo" && pwd -P)
 fixture=$(realpath "$fixture")
-out=$(realpath -m "$out")
-case "$out/" in "$repo/"*) echo 'Output directory must be outside checkout' >&2; exit 2 ;; esac
 : "${THEOS:?Set THEOS to the authorized legacy toolchain}"
-mkdir -p "$out"
+here=$(cd "$(dirname "$0")" && pwd)
+source "$here/source-link-output.sh"
+out=$(prepare_source_link_output "$requested_out" "$repo")
 sdk="$THEOS/sdks/iPhoneOS16.5.sdk"
 resources="$THEOS/toolchain/linux/iphone/lib/swift"
 compiler="$THEOS/toolchain/linux/iphone/bin/swiftc"

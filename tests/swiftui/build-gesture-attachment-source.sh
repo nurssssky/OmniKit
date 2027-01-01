@@ -4,9 +4,11 @@ set -euo pipefail
 export LC_ALL=C
 repo=$(realpath "${1:?Supply OmniKit checkout}")
 fixture=$(realpath "${2:?Supply owned GestureAttachmentDismantleClient.swift}")
-out=$(realpath -m "${3:?Supply isolated output directory}")
-case "$out/" in "$repo/"*) echo 'Output must be outside checkout' >&2; exit 2 ;; esac
+requested_out=${3:?Supply a new or empty isolated output directory}
 : "${THEOS:?Set THEOS to the authorized legacy toolchain}"
+here=$(cd "$(dirname "$0")" && pwd)
+source "$here/source-link-output.sh"
+out=$(prepare_source_link_output "$requested_out" "$repo")
 mkdir -p "$out/module-cache"
 sdk="$THEOS/sdks/iPhoneOS16.5.sdk"
 resources="$THEOS/toolchain/linux/iphone/lib/swift"
