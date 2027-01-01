@@ -94,6 +94,43 @@ struct KeyframePlaybackLifecycleTest {
         playback.play(first, repeating: false)
         precondition(callbacks.count == before + 1 && playback.value == 7)
         playback.stop()
-        print("KEYFRAME_PLAYBACK_LIFECYCLE_PASS stale=ignored repeat=sampled stop=cleared move=instant reentrant=protected")
+        // Reentry can also happen while the previous timer is being
+        // cancelled, before the next timeline publishes its initial value.
+        for startNested in [true, false] {
+            var time: TimeInterval = 0
+            var jobs: [() -> Void] = []
+            var cancelled: [Int] = []
+            var onCancel: (() -> Void)?
+            let subject = KeyframePlayback<Double>(0, now: { time }, schedule: { callback in
+                let id = jobs.count
+                jobs.append(callback)
+                return {
+                    cancelled.append(id)
+                    let action = onCancel
+                    onCancel = nil
+                    action?()
+                }
+            })
+            subject.play(first, repeating: false)
+            onCancel = {
+                if startNested { subject.play(reentrant, repeating: false) }
+                else { subject.stop() }
+            }
+            subject.play(replacement, repeating: false)
+            precondition(cancelled == [0])
+            jobs[0]() // Stale first timer cannot publish.
+            if startNested {
+                precondition(jobs.count == 2 && subject.value == 7)
+                time = 0.25
+                jobs[1]()
+                precondition(abs(subject.value - 8) < 1e-10)
+                subject.stop()
+                precondition(cancelled == [0, 1])
+            } else {
+                precondition(jobs.count == 1 && subject.value == 0)
+                precondition(subject.velocitySnapshot() == nil)
+            }
+        }
+        print("KEYFRAME_PLAYBACK_LIFECYCLE_PASS stale=ignored repeat=sampled stop=cleared move=instant reentrant=protected cancel_reentry=play,stop")
     }
 }

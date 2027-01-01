@@ -29,14 +29,18 @@ final class KeyframePlayback<Value>: ObservableObject {
         return { timer.invalidate() }
     }
 
-    func stop() {
+    private func invalidate() -> UInt {
         generation &+= 1
+        let token = generation
         let cancel = cancelTimer
         cancelTimer = nil
-        activeTimeline = nil
         displayedTime = 0
+        activeTimeline = nil
         cancel?()
+        return token
     }
+
+    func stop() { _ = invalidate() }
 
     func velocitySnapshot() -> KeyframeVelocitySnapshot? {
         activeTimeline?.velocitySnapshot(time: displayedTime)
@@ -56,8 +60,10 @@ final class KeyframePlayback<Value>: ObservableObject {
     }
 
     func play(_ timeline: KeyframeTimeline<Value>, repeating: Bool) {
-        stop()
-        let token = generation
+        // Cancelling the old timer can release client captures or otherwise
+        // synchronously stop or replace playback. That newer operation wins.
+        let token = invalidate()
+        guard generation == token else { return }
         let duration = timeline.duration
         let animated = duration.isFinite && duration > 0
         publish(timeline.value(time: 0), timeline: animated ? timeline : nil, at: 0, generation: token)
