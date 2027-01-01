@@ -184,6 +184,64 @@
       "notes": "23 steps, 14 callbacks and render offsets match the frozen reference; cannot satisfy apps bound to SwiftUI onChange and its opaque descriptor."
     },
     {
+      "id": "swiftui-experimental-exports-133",
+      "source_install_name": "/System/Library/Frameworks/SwiftUI.framework/SwiftUI",
+      "replacement_kind": "experimental separately linked SwiftUI API provider",
+      "target_os_profile": "iPadOS 16.7.16",
+      "architecture": "arm64",
+      "swift_abi_equivalence_verified": false,
+      "swiftui_integration_verified": false,
+      "native_import_redirection": false,
+      "normal_app_launch_verified": false,
+      "included_in_omnikit_deb": false,
+      "included_in_experimental_deb": true,
+      "dir": "Tweaks/Compatibility/SwiftUI",
+      "packaged_export_inventory": {
+        "verified_on": "2027-01-01",
+        "source_commit": "55ea3225568e413425777d9af222c79ab1574051",
+        "package_version": "0.0.1-133+debug",
+        "package_architecture": "iphoneos-arm64",
+        "package_sha256": "8e547bf00c38524cd48046aafac6a560f86f823100f7bf5280b14cf3a2c2307a",
+        "package_build_flags": [
+          "OMNIKIT_EXPERIMENTAL_COMPAT_LIBRARIES=1",
+          "OMNIKIT_EXPERIMENTAL_UIKIT=1"
+        ],
+        "provider_path": "var/jb/Library/OmniKit/libOmniKitSwiftUI.dylib",
+        "provider_install_name": "@rpath/libOmniKitSwiftUI.dylib",
+        "provider_sha256": "fd0b80bf922e7a3f8aec99ef60228db6bb9313ec6b872bf9c51daeb2fa71aadd",
+        "declared_names": 1506,
+        "defined_external_names": 1506,
+        "export_trie_names": 1506,
+        "declared_missing": 0,
+        "undeclared_exports": 0,
+        "scope": "Exact name-set comparison of the extracted arm64 provider using llvm-nm --arch=arm64 -gUj and llvm-objdump --macho --exports-trie. No runtime execution or binding test."
+      },
+      "claude_previously_unresolved_name_coverage": {
+        "survey": "docs/research/claude-ios16-imports-2026-12-06.json",
+        "surveyed_strong": 627,
+        "matched_strong": 580,
+        "unmatched_strong": 47,
+        "surveyed_weak_only": 174,
+        "matched_weak_only": 4,
+        "unmatched_weak_only": 170,
+        "text_rendering_subset": {
+          "selection": "Previously unresolved names containing TextRenderer, TextAttribute, TextProxy, 4TextV6Layout, 4TextV9LayoutKey, 4TextV15customAttribute, textBaseline, or textRenderer.",
+          "surveyed_strong": 34,
+          "matched_strong": 34,
+          "surveyed_weak_only": 0,
+          "matched_weak_only": 0,
+          "baseline_helper": "_omnikit_textBaseline is a defined private text symbol, not an external export or unresolved import."
+        },
+        "scope": "Historical survey of previously unresolved SwiftUI names, compared with package 133 exports only. Matching does not establish two-level binding, ABI, correct rendering, or app launch."
+      },
+      "evidence": [
+        "Tweaks/Compatibility/SwiftUI/exports.txt",
+        "docs/research/claude-ios16-imports-2026-12-06.json",
+        "docs/research/claude-requirements.json"
+      ],
+      "notes": "Frozen package 133 name-level evidence. TextRenderer behavior and ABI are unverified. No per-symbol Sora SwiftUI survey is checked in; aggregate Sora counts cannot establish its coverage."
+    },
+    {
       "id": "symbols-claude-main",
       "source_install_name": "/System/Library/Frameworks/Symbols.framework/Symbols",
       "replacement_kind": "packaged adapter with observed Swift types",

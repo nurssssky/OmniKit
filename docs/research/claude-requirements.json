@@ -699,57 +699,71 @@
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI12MeshGradientV5width6height9locations6colors10background13smoothsColors10colorSpaceACSi_SiAC9LocationsOAC0K0OAA5ColorVSbAA0D0V0oM0VtcfC",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Visual",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI12MeshGradientV6ColorsO6colorsyAESayAA5ColorVGcAEmFWC",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Visual",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI12MeshGradientV6ColorsOMa",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Visual",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI12MeshGradientV9LocationsO6pointsyAESays5SIMD2VySfGGcAEmFWC",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Visual",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI12MeshGradientV9LocationsOMa",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Visual",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI12MeshGradientVAA10ShapeStyleAAMc",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Visual",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI12MeshGradientVMa",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Visual",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
@@ -785,57 +799,71 @@
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI12TextRendererMp",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.TextOrSubviews",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI12TextRendererP12sizeThatFits8proposal4textSo6CGSizeVAA16ProposedViewSizeV_AA0C5ProxyVtFTq",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.TextOrSubviews",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI12TextRendererP14displayPaddingAA10EdgeInsetsVvgTq",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.TextOrSubviews",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI12TextRendererP4draw6layout2inyAA0C0V6LayoutV_AA15GraphicsContextVztFTq",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.TextOrSubviews",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI12TextRendererPAA10AnimatableTb",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.TextOrSubviews",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI12VisualEffectPAAE05colorD0_9isEnabledQrAA6ShaderV_SbtF",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Visual",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI12VisualEffectPAAE05colorD0_9isEnabledQrAA6ShaderV_SbtFQOMQ",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Visual",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
@@ -1021,17 +1049,21 @@
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI13KeyEquivalentV2eeoiySbAC_ACtFZ",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Keyboard",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI13KeyEquivalentVSQAAMc",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Keyboard",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
@@ -1107,17 +1139,21 @@
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI13TextAttributeMp",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.TextOrSubviews",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI13TextAttributePSHTb",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.TextOrSubviews",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
@@ -1631,9 +1667,11 @@
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI15GraphicsContextV4draw_7optionsyAA4TextV6LayoutV4LineV_AI14DrawingOptionsVtF",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.TextOrSubviews",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
@@ -2155,9 +2193,11 @@
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI17CustomHoverEffectPA2A09AutomaticdE0VRszrlE9automaticAEvgZ",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Visual",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
@@ -2429,57 +2469,71 @@
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI18PresentationSizingMp",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Presentation",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI18PresentationSizingP12proposedSize3for7contextAA012ProposedViewF0VAA0cD4RootV_AA0cD7ContextVtFTq",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.View",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI18PresentationSizingPA2A04FormcD0VRszrlE4formAEvgZ",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Presentation",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI18PresentationSizingPA2A04PagecD0VRszrlE4pageAEvgZ",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Presentation",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI18PresentationSizingPA2A09AutomaticcD0VRszrlE9automaticAEvgZ",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Presentation",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI18PresentationSizingPAAE6fitted10horizontal8verticalQrSb_SbtF",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Presentation",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI18PresentationSizingPAAE6fitted10horizontal8verticalQrSb_SbtFQOMQ",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Presentation",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
@@ -2591,25 +2645,31 @@
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI20AutomaticHoverEffectVAA06CustomdE0AAMc",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Visual",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI20AutomaticHoverEffectVMa",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Visual",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI20AutomaticHoverEffectVMn",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Visual",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
@@ -2959,33 +3019,41 @@
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI22FormPresentationSizingV12proposedSize3for7contextAA012ProposedViewG0VAA0dE4RootV_AA0dE7ContextVtF",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.View",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI22FormPresentationSizingVAA0dE0AAWP",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Presentation",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI22FormPresentationSizingVMa",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Presentation",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI22FormPresentationSizingVMn",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Presentation",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
@@ -3021,33 +3089,41 @@
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI22PagePresentationSizingV12proposedSize3for7contextAA012ProposedViewG0VAA0dE4RootV_AA0dE7ContextVtF",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.View",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI22PagePresentationSizingVAA0dE0AAWP",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Presentation",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI22PagePresentationSizingVMa",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Presentation",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI22PagePresentationSizingVMn",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Presentation",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
@@ -3323,33 +3399,41 @@
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI24PaletteControlGroupStyleVAA0deF0AAMc",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Controls",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI24PaletteControlGroupStyleVACycfC",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Controls",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI24PaletteControlGroupStyleVMa",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Controls",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI24PaletteControlGroupStyleVMn",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Controls",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
@@ -3381,17 +3465,21 @@
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI25_TextRendererViewModifierVMn",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.TextOrSubviews",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI25_TextRendererViewModifierVyxGAA0eF0AAMc",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.TextOrSubviews",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
@@ -3557,17 +3645,21 @@
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI27AutomaticPresentationSizingV12proposedSize3for7contextAA012ProposedViewG0VAA0dE4RootV_AA0dE7ContextVtF",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.View",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI27AutomaticPresentationSizingVMa",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Presentation",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
@@ -3983,25 +4075,31 @@
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI33SearchPresentationToolbarBehaviorV18avoidHidingContentACvgZ",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Presentation",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI33SearchPresentationToolbarBehaviorV9automaticACvgZ",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Presentation",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI33SearchPresentationToolbarBehaviorVMa",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Presentation",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
@@ -4133,9 +4231,11 @@
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI4TextV15customAttributeyACxAA0cE0RzlF",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.TextOrSubviews",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
@@ -4159,177 +4259,221 @@
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI4TextV6LayoutV11isTruncatedSbvg",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.TextOrSubviews",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI4TextV6LayoutV3RunV17typographicBoundsAE011TypographicG0Vvg",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.TextOrSubviews",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI4TextV6LayoutV3RunVMa",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.TextOrSubviews",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI4TextV6LayoutV3RunVMn",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.TextOrSubviews",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI4TextV6LayoutV3RunVSlAAMc",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.TextOrSubviews",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI4TextV6LayoutV3RunVyxSgxmcAA0C9AttributeRzluig",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.TextOrSubviews",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI4TextV6LayoutV4LineV17typographicBoundsAE011TypographicG0Vvg",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.TextOrSubviews",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI4TextV6LayoutV4LineVMa",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.TextOrSubviews",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI4TextV6LayoutV4LineVMn",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.TextOrSubviews",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI4TextV6LayoutV4LineVSlAAMc",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.TextOrSubviews",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI4TextV6LayoutV8RunSliceV17typographicBoundsAE011TypographicH0Vvg",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.TextOrSubviews",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI4TextV6LayoutV8RunSliceVMa",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.TextOrSubviews",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI4TextV6LayoutVMa",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.TextOrSubviews",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI4TextV6LayoutVMn",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.TextOrSubviews",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI4TextV6LayoutVSlAAMc",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.TextOrSubviews",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI4TextV9LayoutKeyV08AnchoredD0V6layoutAC0D0Vvg",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.TextOrSubviews",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI4TextV9LayoutKeyV08AnchoredD0V6originAA6AnchorVySo7CGPointVGvg",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.TextOrSubviews",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI4TextV9LayoutKeyV08AnchoredD0VMa",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.TextOrSubviews",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI4TextV9LayoutKeyV08AnchoredD0VMn",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.TextOrSubviews",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI4TextV9LayoutKeyVAA010PreferenceE0AAWP",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.TextOrSubviews",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI4TextV9LayoutKeyVMa",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.TextOrSubviews",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI4TextV9LayoutKeyVMn",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.TextOrSubviews",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
@@ -4343,49 +4487,61 @@
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI4ViewPAAE10onKeyPress_6actionQrAA0E10EquivalentV_AA0eF0V6ResultOyctF",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.View",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI4ViewPAAE10onKeyPress_6actionQrAA0E10EquivalentV_AA0eF0V6ResultOyctFQOMQ",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.View",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI4ViewPAAE10onKeyPress_6phases6actionQrAA0E10EquivalentV_AA0eF0V6PhasesVAJ6ResultOAJctF",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.View",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI4ViewPAAE10onKeyPress_6phases6actionQrAA0E10EquivalentV_AA0eF0V6PhasesVAJ6ResultOAJctFQOMQ",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.View",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI4ViewPAAE10searchable4text11isPresented9placement6promptQrAA7BindingVySSG_AJySbGAA20SearchFieldPlacementVAA4TextVSgtF",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.View",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI4ViewPAAE10searchable4text11isPresented9placement6promptQrAA7BindingVySSG_AJySbGAA20SearchFieldPlacementVAA4TextVSgtFQOMQ",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.View",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
@@ -4861,17 +5017,21 @@
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI4ViewPAAE18presentationSizingyQrqd__AA012PresentationE0Rd__lF",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.View",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI4ViewPAAE18presentationSizingyQrqd__AA012PresentationE0Rd__lFQOMQ",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.View",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
@@ -5377,17 +5537,21 @@
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI4ViewPAAE33searchPresentationToolbarBehavioryQrAA06SearchefG0VF",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.View",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI4ViewPAAE33searchPresentationToolbarBehavioryQrAA06SearchefG0VFQOMQ",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.View",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
@@ -5423,17 +5587,21 @@
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI4ViewPAAE7popover11isPresented16attachmentAnchor7contentQrAA7BindingVySbG_AA017PopoverAttachmentH0Oqd__yctAaBRd__lF",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.View",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI4ViewPAAE7popover4item16attachmentAnchor7contentQrAA7BindingVyqd__SgG_AA017PopoverAttachmentG0Oqd_0_qd__cts12IdentifiableRd__AaBRd_0_r0_lF",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.View",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
@@ -5711,41 +5879,51 @@
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI6ShaderV7compile2asyAC9UsageTypeV_tYaKF",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Visual",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI6ShaderV7compile2asyAC9UsageTypeV_tYaKFTu",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Visual",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI6ShaderV8ArgumentV10colorArrayyAESayAA5ColorVGFZ",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Visual",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI6ShaderV8ArgumentV10floatArrayyAESaySfGFZ",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Visual",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI6ShaderV8ArgumentV5imageyAeA5ImageVFZ",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Visual",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
@@ -5791,17 +5969,21 @@
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI6ShaderV9UsageTypeV11colorEffectAEvgZ",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Visual",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI6ShaderV9UsageTypeVMa",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Visual",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
@@ -6127,49 +6309,61 @@
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI8KeyPressV6PhasesV4downAEvgZ",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Keyboard",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI8KeyPressV6PhasesVMa",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Keyboard",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI8KeyPressV6ResultO7handledyA2EmFWC",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Keyboard",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI8KeyPressV6ResultO7ignoredyA2EmFWC",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Keyboard",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI8KeyPressV6ResultOMa",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Keyboard",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI8KeyPressV9modifiersAA14EventModifiersVvg",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.Keyboard",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
@@ -6321,9 +6515,11 @@
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI9TextProxyV12sizeThatFitsySo6CGSizeVAA16ProposedViewSizeVF",
       "requirement": "strong",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.View",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
@@ -7407,33 +7603,41 @@
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI4ViewPAAE11popoverCore11isPresented16attachmentAnchor10arrowEdges0F10Detachable7contentQrAA7BindingVySbG_AA017PopoverAttachmentI0OAA4EdgeO3SetVSgSbqd__yctAaBRd__lF",
       "requirement": "weak",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.View",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI4ViewPAAE11popoverCore11isPresented16attachmentAnchor10arrowEdges0F10Detachable7contentQrAA7BindingVySbG_AA017PopoverAttachmentI0OAA4EdgeO3SetVSgSbqd__yctAaBRd__lFQOMQ",
       "requirement": "weak",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.View",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI4ViewPAAE11popoverCore4item16attachmentAnchor10arrowEdges7contentQrAA7BindingVyqd__SgG_AA017PopoverAttachmentH0OAA4EdgeO3SetVSgqd_0_qd__cts12IdentifiableRd__AaBRd_0_r0_lF",
       "requirement": "weak",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.View",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
       "symbol": "$s7SwiftUI4ViewPAAE11popoverCore4item16attachmentAnchor10arrowEdges7contentQrAA7BindingVyqd__SgG_AA017PopoverAttachmentH0OAA4EdgeO3SetVSgqd_0_qd__cts12IdentifiableRd__AaBRd_0_r0_lFQOMQ",
       "requirement": "weak",
-      "stage": "unclassified",
+      "stage": "implemented",
       "family": "SwiftUI.View",
-      "adapters": []
+      "adapters": [
+        "SwiftUI"
+      ]
     },
     {
       "library": "SwiftUI",
@@ -10161,9 +10365,10 @@
   ],
   "counts": {
     "Foundation:strong:implemented": 32,
-    "SwiftUI:strong:implemented": 482,
-    "SwiftUI:strong:unclassified": 145,
-    "SwiftUI:weak:unclassified": 174,
+    "SwiftUI:strong:implemented": 580,
+    "SwiftUI:strong:unclassified": 47,
+    "SwiftUI:weak:unclassified": 170,
+    "SwiftUI:weak:implemented": 4,
     "UIKit:strong:binding_target": 107,
     "UIKit:strong:implemented": 79,
     "UIKit:weak:unclassified": 28,
@@ -10279,8 +10484,8 @@
       "strong": 151,
       "weak": 47,
       "stages": {
-        "implemented": 123,
-        "unclassified": 75
+        "implemented": 144,
+        "unclassified": 54
       }
     },
     "SwiftUI.Gesture": {
@@ -10332,8 +10537,8 @@
       "strong": 68,
       "weak": 22,
       "stages": {
-        "implemented": 28,
-        "unclassified": 62
+        "implemented": 61,
+        "unclassified": 29
       }
     },
     "SwiftUI.Visual": {
@@ -10341,8 +10546,8 @@
       "strong": 70,
       "weak": 23,
       "stages": {
-        "unclassified": 47,
-        "implemented": 46
+        "implemented": 66,
+        "unclassified": 27
       }
     },
     "SwiftUI.Geometry": {
@@ -10359,7 +10564,7 @@
       "strong": 8,
       "weak": 0,
       "stages": {
-        "unclassified": 8
+        "implemented": 8
       }
     },
     "SwiftUI.Sensory": {
@@ -10384,7 +10589,7 @@
       "strong": 16,
       "weak": 0,
       "stages": {
-        "unclassified": 16
+        "implemented": 16
       }
     },
     "SwiftUI.Controls": {
@@ -10392,8 +10597,8 @@
       "strong": 7,
       "weak": 14,
       "stages": {
-        "unclassified": 20,
-        "implemented": 1
+        "unclassified": 16,
+        "implemented": 5
       }
     },
     "SwiftUI.Toolbar": {
