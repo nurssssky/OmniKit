@@ -44,10 +44,13 @@ packages.
   `responds(to:)` for non-custom `UIBarButtonItem` / `UITabBarItem` views.
 - `UIWindowScene` has no `traitCollectionDidChange:` selector on iOS 16, so
   registrations on `UIWindowScene` are stored without automatic callbacks.
-- The existing `traitCollectionDidChange:` forwarder compares registered trait
-  values against the previous collection when they are `Equatable`, notifying
-  conservatively when comparison is unavailable. It is not native automatic
-  trait propagation.
+- The existing `traitCollectionDidChange:` forwarder compares known built-in
+  trait values directly using their declared types (including raw values for
+  imported enums). On the legacy Swift runtime, dynamic `Equatable` discovery
+  for an imported size-class enum can be unavailable even for equal native
+  values. Custom values retain the dynamic `Equatable` comparison and
+  conservative notification when comparison is unavailable. This is not
+  native automatic trait propagation.
 - A concrete `UIView.traitOverrides.layoutDirection` projects immediate
   content layout through the public iOS 16 `semanticContentAttribute` only
   when the caller's attribute was unspecified. It restores only a value the

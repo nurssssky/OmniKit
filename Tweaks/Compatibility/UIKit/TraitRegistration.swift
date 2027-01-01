@@ -52,6 +52,36 @@ private func equal<T: Equatable>(_ value: T, _ other: Any) -> Bool {
 private func changed<T: UITraitDefinition>(
     _ trait: T.Type, from previous: UITraitCollection, to current: UITraitCollection
 ) -> Bool {
+    // UIKit's imported NS_ENUM values can compare statically by raw value
+    // even when a legacy Swift runtime has no emitted Equatable conformance
+    // to discover by dynamic cast. Compare the known built-ins using their
+    // declared value types, then keep the conservative custom-trait fallback.
+    switch ObjectIdentifier(trait) {
+    case ObjectIdentifier(UITraitDisplayScale.self):
+        return previous[UITraitDisplayScale.self] != current[UITraitDisplayScale.self]
+    case ObjectIdentifier(UITraitLayoutDirection.self):
+        return previous[UITraitLayoutDirection.self].rawValue != current[UITraitLayoutDirection.self].rawValue
+    case ObjectIdentifier(UITraitVerticalSizeClass.self):
+        return previous[UITraitVerticalSizeClass.self].rawValue != current[UITraitVerticalSizeClass.self].rawValue
+    case ObjectIdentifier(UITraitHorizontalSizeClass.self):
+        return previous[UITraitHorizontalSizeClass.self].rawValue != current[UITraitHorizontalSizeClass.self].rawValue
+    case ObjectIdentifier(UITraitUserInterfaceStyle.self):
+        return previous[UITraitUserInterfaceStyle.self].rawValue != current[UITraitUserInterfaceStyle.self].rawValue
+    case ObjectIdentifier(UITraitPreferredContentSizeCategory.self):
+        return previous[UITraitPreferredContentSizeCategory.self].rawValue != current[UITraitPreferredContentSizeCategory.self].rawValue
+    case ObjectIdentifier(UITraitActiveAppearance.self):
+        return previous[UITraitActiveAppearance.self].rawValue != current[UITraitActiveAppearance.self].rawValue
+    case ObjectIdentifier(UITraitLegibilityWeight.self):
+        return previous[UITraitLegibilityWeight.self].rawValue != current[UITraitLegibilityWeight.self].rawValue
+    case ObjectIdentifier(UITraitAccessibilityContrast.self):
+        return previous[UITraitAccessibilityContrast.self].rawValue != current[UITraitAccessibilityContrast.self].rawValue
+    case ObjectIdentifier(UITraitSceneCaptureState.self):
+        return previous[UITraitSceneCaptureState.self].rawValue != current[UITraitSceneCaptureState.self].rawValue
+    case ObjectIdentifier(UITraitResolvesNaturalAlignmentWithBaseWritingDirection.self):
+        return previous[UITraitResolvesNaturalAlignmentWithBaseWritingDirection.self] != current[UITraitResolvesNaturalAlignmentWithBaseWritingDirection.self]
+    default:
+        break
+    }
     // UITraitDefinition.Value is unconstrained. When comparison is impossible,
     // notify conservatively so a custom trait never silently misses an update.
     guard let value = previous[trait] as? any Equatable else { return true }
