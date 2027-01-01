@@ -108,12 +108,7 @@ public struct ScrollPosition: Equatable, Sendable {
     }
 
     @MainActor
-    fileprivate func apply(to scroll: UIScrollView, proxy: ScrollViewProxy, defaultAnchor: UnitPoint?) {
-        guard !isPositionedByUser else { return }
-        if let viewID {
-            proxy.scrollTo(viewID, anchor: anchor ?? defaultAnchor)
-            return
-        }
+    fileprivate func edgeOffset(_ edge: Edge, in scroll: UIScrollView) -> CGPoint {
         let limits = scroll.omniOffsetLimits
         let rtl = scroll.effectiveUserInterfaceLayoutDirection == .rightToLeft
         var offset = scroll.contentOffset
@@ -122,7 +117,22 @@ public struct ScrollPosition: Equatable, Sendable {
         case .bottom: offset.y = limits.maxY
         case .leading: offset.x = rtl ? limits.maxX : limits.minX
         case .trailing: offset.x = rtl ? limits.minX : limits.maxX
-        case nil:
+        }
+        return offset
+    }
+
+    @MainActor
+    fileprivate func apply(to scroll: UIScrollView, proxy: ScrollViewProxy, defaultAnchor: UnitPoint?) {
+        guard !isPositionedByUser else { return }
+        if let viewID {
+            proxy.scrollTo(viewID, anchor: anchor ?? defaultAnchor)
+            return
+        }
+        var offset = scroll.contentOffset
+        if let edge {
+            offset = edgeOffset(edge, in: scroll)
+        } else {
+            let limits = scroll.omniOffsetLimits
             if let x { offset.x = min(limits.maxX, max(limits.minX, x)) }
             if let y { offset.y = min(limits.maxY, max(limits.minY, y)) }
         }
@@ -130,22 +140,69 @@ public struct ScrollPosition: Equatable, Sendable {
     }
 }
 
+// Only edge requests are persistent across geometry changes. Concrete
+// offsets and IDs retain the existing command-on-binding-change behavior.
+private struct ScrollPositionDelivery {
+    private struct EdgeGeometry: Equatable {
+        let contentSize: CGSize
+        let viewportSize: CGSize
+        let limits: CGRect
+        let rightToLeft: Bool
+    }
+
+    private var previous: ScrollPosition?
+    private var edgeGeometry: EdgeGeometry?
+
+    mutating func userPosition(_ position: ScrollPosition) {
+        previous = position
+        edgeGeometry = nil
+    }
+
+    @MainActor
+    func hasUserDeceleration(_ position: ScrollPosition, in scroll: UIScrollView) -> Bool {
+        guard scroll.isDecelerating, previous == position, let edge = position.edge else { return false }
+        // A newly requested edge, or an already satisfied edge, is not a
+        // divergent user position merely because UIKit is decelerating.
+        return position.edgeOffset(edge, in: scroll) != scroll.contentOffset
+    }
+
+    @MainActor
+    mutating func shouldApply(_ position: ScrollPosition, to scroll: UIScrollView) -> Bool {
+        guard scroll.contentSize != .zero else {
+            // An edge can become meaningful again after temporarily empty
+            // content, even when the next nonempty geometry equals the old.
+            if position.edge != nil { edgeGeometry = nil }
+            return false
+        }
+        let geometry = position.edge.map { _ in
+            EdgeGeometry(contentSize: scroll.contentSize, viewportSize: scroll.bounds.size,
+                         limits: scroll.omniOffsetLimits,
+                         rightToLeft: scroll.effectiveUserInterfaceLayoutDirection == .rightToLeft)
+        }
+        let changed = previous != position || (geometry != nil && edgeGeometry != geometry)
+        previous = position
+        edgeGeometry = geometry
+        return changed
+    }
+}
+
 public extension View {
     func scrollPosition(_ position: Binding<ScrollPosition>, anchor: UnitPoint? = nil) -> some View {
         ScrollViewReader { proxy in
-            self.background(ScrollAttachment(initial: Optional<ScrollPosition>.none, observesChanges: true) {
-                scroll, _, previous in
+            self.background(ScrollAttachment(initial: ScrollPositionDelivery(), observesChanges: true) {
+                scroll, _, delivery in
                 var next = position.wrappedValue
-                if scroll.isDragging {
+                // A user dragging (or still decelerating an edge request)
+                // supersedes the persistent edge; do not fight that motion.
+                if scroll.isDragging || delivery.hasUserDeceleration(next, in: scroll) {
                     if !next.isPositionedByUser {
                         next.isPositionedByUser = true
                         position.wrappedValue = next
                     }
-                    previous = next
+                    delivery.userPosition(next)
                     return
                 }
-                guard previous != next, scroll.contentSize != .zero else { return }
-                previous = next
+                guard delivery.shouldApply(next, to: scroll) else { return }
                 next.apply(to: scroll, proxy: proxy, defaultAnchor: anchor)
             })
         }
