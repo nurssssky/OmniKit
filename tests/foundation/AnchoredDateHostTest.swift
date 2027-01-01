@@ -144,6 +144,122 @@ struct AnchoredDateHostTest {
         field([.day], fallEnd, fallStart, "day:1", pacific)
         field([.hour], fallEnd, fallStart, "hour:25", pacific)
 
+        // Exact endpoint goldens from Swift Foundation 6.2
+        // DateRelativeFormatStyleTests.examples. Around the anchor these
+        // comparisons use seconds; beyond 89 seconds, minutes. Removing
+        // unrelated units preserves those boundaries for strict subsets.
+        func adj(_ value: Date, down: Bool) -> Date {
+            let t = value.timeIntervalSinceReferenceDate
+            return Date(timeIntervalSinceReferenceDate: down ? t.nextDown : t.nextUp)
+        }
+        let seconds = AnchoredRelativeFormatStyle(anchor: noon, allowedFields: [.second], calendar: utc)
+        let minutes = AnchoredRelativeFormatStyle(anchor: noon, allowedFields: [.minute], calendar: utc)
+        let minuteSecond = AnchoredRelativeFormatStyle(anchor: noon, allowedFields: [.minute, .second], calendar: utc)
+        func at(_ seconds: Double) -> Date { noon.addingTimeInterval(seconds) }
+        for (reference, before, after): (Double, Date, Date) in [
+            (-1, at(-1.5), adj(at(-0.5), down: false)),
+            (-0.5, at(-1.5), adj(at(-0.5), down: false)),
+            (0, at(-0.5), at(0.5)),
+            (0.5, adj(at(0.5), down: true), at(1.5)),
+            (1, adj(at(0.5), down: true), at(1.5))
+        ] {
+            check(seconds.discreteInput(before: at(reference)) == before, "second bound below \(reference)")
+            check(seconds.discreteInput(after: at(reference)) == after, "second bound above \(reference)")
+        }
+        for halfMinute in [89.5, 149.5, 209.5] {
+            let negative = at(-halfMinute), positive = at(halfMinute)
+            for style in [minutes, minuteSecond] {
+                check(style.discreteInput(after: negative) == adj(negative, down: false), "next minute crossing")
+                check(style.discreteInput(before: adj(negative, down: false)) == negative, "prior minute crossing")
+                check(style.discreteInput(after: adj(positive, down: true)) == positive, "next elapsed minute crossing")
+                check(style.discreteInput(before: positive) == adj(positive, down: true), "prior elapsed minute crossing")
+            }
+        }
+        // Singleton minutes round across zero at ±29.5s, while mixed minute/
+        // second selection crosses between one minute and 59 seconds.
+        check(minutes.discreteInput(before: noon) == at(-29.5), "minute-only prior zero boundary")
+        check(minutes.discreteInput(after: noon) == at(29.5), "minute-only next zero boundary")
+        check(minuteSecond.discreteInput(after: at(-60)) == adj(at(-59.5), down: false), "minute to future seconds")
+        check(minuteSecond.discreteInput(before: at(-59)) == at(-59.5), "future seconds to minute")
+        check(minuteSecond.discreteInput(before: at(60)) == adj(at(59.5), down: true), "minute to elapsed seconds")
+        check(minuteSecond.discreteInput(after: at(59)) == at(59.5), "elapsed seconds to minute")
+        // The sparse year/second handoff in the upstream general algorithm
+        // would jump nearly a year, skipping already-different outputs.
+        // Unsupported field sets must retain their former behavior.
+        for fields: Set<Field> in [[.year, .second], [.hour, .second], [.month, .week],
+                                   [.year, .month, .week, .day, .hour, .minute, .second]] {
+            let input = when(2020, 3, 1, using: utc)
+            let style = AnchoredRelativeFormatStyle(anchor: when(2021, 3, 1, using: utc),
+                                                   allowedFields: fields, calendar: utc)
+            check(style.discreteInput(after: input) == input.addingTimeInterval(1), "fallback forward")
+            check(style.discreteInput(before: input) == input.addingTimeInterval(-1), "fallback backward")
+        }
+        let hour = AnchoredRelativeFormatStyle(anchor: noon, allowedFields: [.hour], calendar: utc)
+        check(hour.discreteInput(after: noon) == at(1799.5), "hour zero upper tie")
+        check(hour.discreteInput(before: noon) == at(-1799.5), "hour zero lower tie")
+        for fields: Set<Field> in [[.hour, .minute], [.hour, .minute, .second]] {
+            let style = AnchoredRelativeFormatStyle(anchor: noon, allowedFields: fields, calendar: utc)
+            check(style.discreteInput(before: at(3600)) == adj(at(3569.5), down: true), "hour breaks into minutes")
+            check(style.discreteInput(after: at(-3600)) == adj(at(-3569.5), down: false), "hour breaks into future minutes")
+        }
+        // Fixed civil boundaries for the singleton year, month and week.
+        var monday = utc
+        monday.firstWeekday = 2
+        monday.minimumDaysInFirstWeek = 4
+        for (unit, anchor, input, start, end): (Field, Date, Date, Date, Date) in [
+            (.year, noon, when(2019, 11, 20, using: monday), when(2019, 1, 1, 0, using: monday),
+             when(2020, 1, 1, 0, using: monday)),
+            (.month, noon, when(2021, 4, 20, using: monday), when(2021, 4, 1, 0, using: monday),
+             when(2021, 5, 1, 0, using: monday)),
+            (.week, when(2021, 1, 13, using: monday), when(2021, 1, 6, using: monday),
+             when(2021, 1, 4, 0, using: monday), when(2021, 1, 11, 0, using: monday))
+        ] {
+            let style = AnchoredRelativeFormatStyle(anchor: anchor, allowedFields: [unit], calendar: monday)
+            let lower = style.discreteInput(before: input), upper = style.discreteInput(after: input)
+            check(lower.map { abs($0.timeIntervalSince(start)) <= 0.50001 } == true, "previous civil boundary")
+            check(upper.map { abs($0.timeIntervalSince(end)) <= 0.50001 } == true, "next civil boundary")
+            check(lower.map { style.format($0.addingTimeInterval(-0.01)) != style.format(input) } == true,
+                  "lower civil boundary crosses a selected value")
+            check(upper.map { style.format($0.addingTimeInterval(0.01)) != style.format(input) } == true,
+                  "upper civil boundary crosses a selected value")
+        }
+        // Direction checks from Swift Foundation's published regression dates.
+        func forward(_ fields: Set<Field>, _ target: Double, _ input: Double, down: Bool) {
+            let style = AnchoredRelativeFormatStyle(anchor: Date(timeIntervalSinceReferenceDate: target),
+                allowedFields: fields, calendar: utc)
+            let date = Date(timeIntervalSinceReferenceDate: input)
+            let bound = down ? style.discreteInput(before: date) : style.discreteInput(after: date)
+            check(bound.map { down ? $0 < date : $0 > date } == true, "far date progresses")
+        }
+        forward([.minute], 724685580.417914, 12176601839.415668, down: false)
+        forward([.minute], 724686086.706003, -24141834543.08099, down: true)
+        forward([.minute, .second], 724688507.315708, 6013270816.926929, down: false)
+        // Verify a complete week of non-localized component transitions in both
+        // directions. The expected civil-midnight crossings are computed from
+        // independent Gregorian day starts, not from discreteBoundary.
+        func checkDays(anchor: Date, in calendar: Calendar, label: String) {
+            let style = AnchoredRelativeFormatStyle(anchor: anchor, allowedFields: [.day], calendar: calendar)
+            for offset in -3...3 {
+                let input = calendar.date(byAdding: .day, value: offset, to: anchor)!
+                let start = calendar.startOfDay(for: input)
+                let end = calendar.date(byAdding: .day, value: 1, to: start)!
+                guard let earlier = style.discreteInput(before: input),
+                      let later = style.discreteInput(after: input) else {
+                    check(false, "\(label) missing day boundary")
+                    continue
+                }
+                check(abs(earlier.timeIntervalSince(start)) <= 0.50001, "\(label) previous local midnight")
+                check(abs(later.timeIntervalSince(end)) <= 0.50001, "\(label) next local midnight")
+                check(style.format(earlier.addingTimeInterval(-0.01)) == "day:\(1-offset)", "\(label) before lower bound")
+                check(style.format(earlier.addingTimeInterval(0.01)) == "day:\(-offset)", "\(label) after lower bound")
+                check(style.format(later.addingTimeInterval(-0.01)) == "day:\(-offset)", "\(label) before upper bound")
+                check(style.format(later.addingTimeInterval(0.01)) == "day:\(-1-offset)", "\(label) after upper bound")
+            }
+        }
+        checkDays(anchor: noon, in: utc, label: "ordinary week")
+        checkDays(anchor: dstEnd, in: pacific, label: "spring transition")
+        checkDays(anchor: fallEnd, in: pacific, label: "fall transition")
+
         guard failures == 0 else { print("\(failures)/\(checks) failed"); exit(1) }
         print("PASS: \(checks) anchored and discrete Date checks (Linux, formatter spy)")
     }

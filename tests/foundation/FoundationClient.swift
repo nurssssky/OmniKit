@@ -96,6 +96,8 @@ struct FoundationClient {
         legacy.formattingContext = .standalone
         precondition(relWithFields.format(twoHoursLater) == legacy.localizedString(from: DateComponents(minute: -120)))
         precondition(relWithFields.format(anchor) == legacy.localizedString(from: DateComponents(minute: 0)))
+        precondition(relWithFields.discreteInput(before: anchor) == anchor.addingTimeInterval(-29.5))
+        precondition(relWithFields.discreteInput(after: anchor) == anchor.addingTimeInterval(29.5))
         let noFields = Date.AnchoredRelativeFormatStyle(anchor: anchor, allowedFields: [])
         precondition(noFields.format(twoHoursLater).isEmpty)
         precondition(noFields.discreteInput(before: twoHoursLater) == nil)

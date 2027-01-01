@@ -148,15 +148,73 @@ public struct AnchoredRelativeFormatStyle: DiscreteFormatStyle, Codable, Hashabl
         return (unit, value)
     }
 
-    public func discreteInput(before input: Date) -> Date? {
+    // Calendar-boundary logic adapted from the Swift Foundation 6.2
+    // Date+AnchoredRelativeFormatStyle.swift DiscreteFormatStyle conformance.
+    // Copyright (c) 2023 Apple Inc. and the Swift project authors.
+    // Apache 2.0 with Runtime Library Exception; see LICENSE.md.
+    private func discreteBoundary(for input: Date, movingDown: Bool) -> Date? {
         guard !allowedFields.isEmpty else { return nil }
-        return input.addingTimeInterval(-1.0)
+        // A sparse field handoff cannot use range(of:in:).count as
+        // a conversion ratio (e.g. seconds in a year reports only 60).
+        // Keep the former one-second fallback outside proven field sets.
+        let supported = allowedFields.count == 1
+            || allowedFields == [.hour, .minute] || allowedFields == [.minute, .second]
+            || allowedFields == [.hour, .minute, .second]
+        guard supported else { return input.addingTimeInterval(movingDown ? -1 : 1) }
+
+        let towardZero = movingDown ? input > anchor : input < anchor
+        guard let current = restrictedComponent(relativeTo: input),
+              let currentIndex = Self.orderedFields.firstIndex(where: { $0.1 == current.component }) else { return nil }
+        let fields = Self.orderedFields
+        var index = currentIndex
+        if towardZero && (current.value == 1 || current.value == -1),
+           let smaller = fields.indices.first(where: { $0 > currentIndex && allowedFields.contains(fields[$0].0) }) {
+            index = smaller
+        }
+        let unit = fields[index].1
+        let alignedUnit = unit != .hour && unit != .minute && unit != .second
+        var largest = current
+        if index != currentIndex,
+           let range = calendar.range(of: unit, in: current.component, for: anchor),
+           let edge = calendar.date(byAdding: current.component, value: movingDown ? 1 : -1, to: anchor) {
+            let maximum = range.count + 1
+            var selected = range.count
+            for count in stride(from: maximum, through: 0, by: -1) {
+                guard let date = calendar.date(byAdding: unit, value: -current.value * count, to: anchor),
+                      movingDown ? date <= edge : (date >= edge && date > input) else { continue }
+                selected = count < maximum && !movingDown && date > edge ? count + 1 : count
+                break
+            }
+            largest = (unit, current.value * selected)
+        }
+        guard var bound = calendar.date(byAdding: largest.component, value: -largest.value, to: anchor) else { return nil }
+        if alignedUnit {
+            guard let interval = calendar.dateInterval(of: largest.component, for: bound) else { return nil }
+            let nanos = calendar.component(.nanosecond, from: anchor)
+            bound = movingDown ? interval.start : interval.start.addingTimeInterval(interval.duration.nextDown)
+            bound = bound.addingTimeInterval(1e-9 * Double(movingDown ? nanos : nanos - 1_000_000_000))
+        }
+        let rounding: [Calendar.Component] = !alignedUnit && index + 1 < fields.count
+            ? [fields[index + 1].1, .nanosecond] : [.nanosecond]
+        let direction = movingDown ? -1 : 1
+        func adjacent(_ date: Date) -> Date {
+            let seconds = date.timeIntervalSinceReferenceDate
+            return Date(timeIntervalSinceReferenceDate: movingDown ? seconds.nextDown : seconds.nextUp)
+        }
+        for roundingUnit in rounding {
+            let sign = roundingUnit == .nanosecond && rounding.count > 1 ? (towardZero == movingDown ? -1 : 1) : direction
+            guard let span = calendar.range(of: roundingUnit, in: largest.component, for: anchor),
+                  let rounded = calendar.date(byAdding: roundingUnit, value: sign * span.count / 2, to: bound) else {
+                return adjacent(bound)
+            }
+            bound = rounded
+        }
+        return towardZero && ((input < anchor) == (bound < anchor)) ? adjacent(bound) : bound
     }
 
-    public func discreteInput(after input: Date) -> Date? {
-        guard !allowedFields.isEmpty else { return nil }
-        return input.addingTimeInterval(1.0)
-    }
+    public func discreteInput(before input: Date) -> Date? { discreteBoundary(for: input, movingDown: true) }
+
+    public func discreteInput(after input: Date) -> Date? { discreteBoundary(for: input, movingDown: false) }
 
     public func input(before input: Date) -> Date? {
         let previous = input.addingTimeInterval(-inputUncertainty(at: input))

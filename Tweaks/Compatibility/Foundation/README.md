@@ -53,8 +53,13 @@ early-launch packages.
   (Apache 2.0 with Runtime Library Exception; see [LICENSE.md](LICENSE.md)).
   Linux tests exercise Calendar and the selected component, not iOS localized
   output. With all fields the native date-pair formatter remains in use.
-  For nonempty sets `discreteInput(before:)` / `discreteInput(after:)` still
-  step by one second instead of computing calendar boundaries. The distinct `input(before:)` /
+  For a single field or contiguous subday fields (hour/minute, minute/second,
+  or all three), `discreteInput(before:)` and `discreteInput(after:)` compute
+  [calendar display boundaries](https://github.com/swiftlang/swift-foundation/blob/swift-6.2-RELEASE/Sources/FoundationInternationalization/Formatting/Date/Date%2BAnchoredRelativeFormatStyle.swift#L120-L290)
+  from the selected component. Other nonempty sets retain the one-second
+  fallback. In particular, treating Calendar's field range as a conversion
+  ratio can skip intervening outputs (e.g. years/seconds). With all fields
+  selected, the native date-pair formatter's transitions are unverified. The distinct `input(before:)` /
   `input(after:)` methods account for Date/ICU conversion precision.
 - Symbol aliases are declared explicitly in `aliases.txt`.
 - `tests/foundation/test-packaged-device.sh` verifies explicit linkage and
