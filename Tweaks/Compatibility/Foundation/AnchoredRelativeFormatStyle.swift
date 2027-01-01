@@ -66,7 +66,86 @@ public struct AnchoredRelativeFormatStyle: DiscreteFormatStyle, Codable, Hashabl
         formatter.unitsStyle = Self.mapUnitsStyle(unitsStyle)
         formatter.dateTimeStyle = presentation == .named ? .named : .numeric
         formatter.formattingContext = Self.mapFormattingContext(capitalizationContext)
-        return formatter.localizedString(for: anchor, relativeTo: input)
+        if allowedFields == Self.allFields {
+            return formatter.localizedString(for: anchor, relativeTo: input)
+        }
+        guard let (component, value) = restrictedComponent(relativeTo: input) else { return "" }
+        var components = DateComponents()
+        components.setValue(value, for: component)
+        return formatter.localizedString(from: components)
+    }
+
+    // Selection adapted from swift-foundation swift-6.2-RELEASE,
+    // Date+RelativeFormatStyle.swift and ICURelativeDateFormatter.swift.
+    // Copyright (c) 2020 Apple Inc. and the Swift project authors.
+    // Apache 2.0 with Runtime Library Exception; see LICENSE.md.
+    // Typed accessors return nil for an unset field on legacy Foundation;
+    // value(for:) on Swift 5.8 corelibs can return NSDateComponentUndefined.
+    private static let orderedFields: [(Field, Calendar.Component, KeyPath<DateComponents, Int?>)] = [
+        (.year, .year, \.year), (.month, .month, \.month), (.week, .weekOfMonth, \.weekOfMonth),
+        (.day, .day, \.day), (.hour, .hour, \.hour), (.minute, .minute, \.minute),
+        (.second, .second, \.second)
+    ]
+
+    private typealias ComponentValue = (component: Calendar.Component, value: Int)
+
+    private static func firstNonZero(in components: DateComponents) -> ComponentValue? {
+        for (_, unit, key) in orderedFields {
+            if let value = components[keyPath: key], value != 0 { return (unit, value) }
+        }
+        return nil
+    }
+
+    private func restrictedComponent(relativeTo input: Date) -> ComponentValue? {
+        let allowed = Self.orderedFields.compactMap { allowedFields.contains($0.0) ? $0.1 : nil }
+        guard let smallest = allowed.last else { return nil }
+        let reference = anchor.addingTimeInterval(input.timeIntervalSince(anchor).rounded(.toNearestOrAwayFromZero))
+        let units = Set(allowed)
+        let difference = calendar.dateComponents(units, from: reference, to: anchor)
+        let first = Self.firstNonZero(in: difference) ?? (component: smallest, value: 0)
+
+        switch first.component {
+        case .hour, .minute, .second:
+            return roundedSubday(first, reference: reference, allowed: units) ?? first
+        default:
+            // Count crossed calendar units rather than full elapsed 24h days,
+            // fixed-length months, etc. Align the reference in its own calendar.
+            guard let interval = calendar.dateInterval(of: first.component, for: reference) else { return first }
+            let boundary = reference < anchor ? interval.start : interval.start.addingTimeInterval(interval.duration - 1)
+            return Self.firstNonZero(in: calendar.dateComponents(units, from: boundary, to: anchor)) ?? first
+        }
+    }
+
+    private func roundedSubday(_ first: ComponentValue, reference: Date,
+                               allowed: Set<Calendar.Component>) -> ComponentValue? {
+        let ordered = Self.orderedFields.map { $0.1 }
+        guard let firstIndex = ordered.firstIndex(of: first.component) else { return nil }
+        // Include omitted smaller units for rounding, but never display them.
+        let workingUnits = Set(ordered[firstIndex...]).union([.nanosecond])
+        var parts = calendar.dateComponents(workingUnits, from: reference, to: anchor)
+        guard let nanos = parts.nanosecond else { return nil }
+        if let seconds = parts.second, abs(nanos) >= 500_000_000 {
+            parts.second = seconds + nanos.signum()
+        }
+        let nonzero = Self.firstNonZero(in: parts).flatMap { ordered.firstIndex(of: $0.component) }
+        // Nearest allowed unit at least as large as the largest nonzero part.
+        guard let index = ordered.indices.last(where: { allowed.contains(ordered[$0]) && $0 <= (nonzero ?? ordered.count) })
+        else { return nil }
+        let unit = ordered[index]
+        let smaller: Calendar.Component = index + 1 < ordered.count ? ordered[index + 1] : .nanosecond
+        let remainder = index + 1 < ordered.count ? (parts[keyPath: Self.orderedFields[index + 1].2] ?? 0) : nanos
+        var value = parts[keyPath: Self.orderedFields[index].2] ?? 0
+        if let span = calendar.range(of: smaller, in: unit, for: anchor), abs(remainder) * 2 >= span.count {
+            value += remainder > 0 ? 1 : -1
+        }
+        // Rounding can promote 60 minutes to 1 hour, but only when hour is
+        // itself allowed. Keep the precise first computation absent promotion.
+        guard let shifted = calendar.date(byAdding: unit, value: -value, to: anchor) else { return nil }
+        if let promoted = Self.firstNonZero(in: calendar.dateComponents(allowed, from: shifted, to: anchor)),
+           promoted.component != unit {
+            return promoted
+        }
+        return (unit, value)
     }
 
     public func discreteInput(before input: Date) -> Date? {

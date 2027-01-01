@@ -75,7 +75,7 @@ struct FoundationClient {
         ).locale(Locale(identifier: "en_US"))
         let relWithFields = Date.AnchoredRelativeFormatStyle(
             anchor: anchor,
-            allowedFields: [.day, .hour],
+            allowedFields: [.minute],
             presentation: .numeric,
             unitsStyle: .wide,
             locale: Locale(identifier: "en_US"),
@@ -88,7 +88,14 @@ struct FoundationClient {
         let future = rel.format(anchor.addingTimeInterval(-7200)).lowercased()
         precondition(past.contains("2") && past.contains("hour") && past.hasSuffix("ago"), "relText=\(relText)")
         precondition(future.hasPrefix("in") && future.contains("2") && future.contains("hour"))
-        precondition(!relWithFields.format(twoHoursLater).isEmpty)
+        let legacy = RelativeDateTimeFormatter()
+        legacy.locale = Locale(identifier: "en_US")
+        legacy.calendar = Calendar(identifier: .gregorian)
+        legacy.unitsStyle = .full
+        legacy.dateTimeStyle = .numeric
+        legacy.formattingContext = .standalone
+        precondition(relWithFields.format(twoHoursLater) == legacy.localizedString(from: DateComponents(minute: -120)))
+        precondition(relWithFields.format(anchor) == legacy.localizedString(from: DateComponents(minute: 0)))
         let noFields = Date.AnchoredRelativeFormatStyle(anchor: anchor, allowedFields: [])
         precondition(noFields.format(twoHoursLater).isEmpty)
         precondition(noFields.discreteInput(before: twoHoursLater) == nil)
