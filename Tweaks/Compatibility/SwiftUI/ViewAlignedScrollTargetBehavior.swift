@@ -10,9 +10,14 @@ public struct ViewAlignedScrollTargetBehavior: ScrollTargetBehavior {
         public static var alwaysByOne: Self { Self(rawValue: 3) }
         public static var alwaysByFew: Self { Self(rawValue: 4) }
 
-        fileprivate func limit(in environment: EnvironmentValues) -> Int? {
+        fileprivate func limit(in environment: EnvironmentValues, axis: Axis) -> Int? {
             if self == .never { return nil }
-            if self == .automatic && environment.horizontalSizeClass != .compact { return nil }
+            if self == .automatic {
+                // Automatic limiting follows the size class of the axis that
+                // actually scrolls, independently of the perpendicular axis.
+                let sizeClass = axis == .horizontal ? environment.horizontalSizeClass : environment.verticalSizeClass
+                guard sizeClass == .compact else { return nil }
+            }
             return self == .alwaysByOne ? 1 : 3
         }
     }
@@ -35,13 +40,20 @@ public struct ViewAlignedScrollTargetBehavior: ScrollTargetBehavior {
 
     public func properties(context: PropertiesContext) -> Properties {
         var result = Properties()
-        result.limitsScrolls = limitBehavior.limit(in: context.environment) != nil
+        if limitBehavior == .automatic {
+            result.limitsScrolls =
+                (context.axes.contains(.horizontal) && limitBehavior.limit(in: context.environment, axis: .horizontal) != nil) ||
+                (context.axes.contains(.vertical) && limitBehavior.limit(in: context.environment, axis: .vertical) != nil)
+        } else {
+            // Explicit limits remain an unconditional policy even if a
+            // caller constructs a context with no active scroll axes.
+            result.limitsScrolls = limitBehavior != .never
+        }
         return result
     }
 
     public func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
         guard !context.targets.isEmpty else { return }
-        let limit = limitBehavior.limit(in: context.environment)
         let alignment = anchor ?? target.anchor ?? .topLeading
         let rtl = context.layoutDirection == .rightToLeft
         let x = rtl ? 1 - alignment.x : alignment.x
@@ -49,10 +61,12 @@ public struct ViewAlignedScrollTargetBehavior: ScrollTargetBehavior {
         let original = context.originalTarget.rect
         let size = context.containerSize
         if context.axes.contains(.horizontal) {
+            let limit = limitBehavior.limit(in: context.environment, axis: .horizontal)
             let origins = context.targets.map { $0.minX + ($0.width - size.width) * x }
             target.rect.origin.x = snapped(target.rect.minX, from: original.minX, origins: origins, limit: limit)
         }
         if context.axes.contains(.vertical) {
+            let limit = limitBehavior.limit(in: context.environment, axis: .vertical)
             let origins = context.targets.map { $0.minY + ($0.height - size.height) * y }
             target.rect.origin.y = snapped(target.rect.minY, from: original.minY, origins: origins, limit: limit)
         }
