@@ -624,11 +624,41 @@ extension SwiftUIClient {
 // Public-client directional displayPadding acceptance. The independent
 // provider-direct fixture tests the same contract without modern inline API;
 // this one reaches it only through the public .textRenderer modifier.
+// Compare shaped geometry independently of rasterization. No pixel tolerance
+// can hide a changed line/run/slice, index ordering, or bidi direction.
+private struct PublicPaddingGeometry: Equatable {
+    let lineBounds: [Text.Layout.TypographicBounds]
+    let runBounds: [Text.Layout.TypographicBounds]
+    let glyphBounds: [Text.Layout.TypographicBounds]
+    let glyphOffsets: [Int]
+    let directions: [Bool]
+    let truncated: Bool
+
+    init(_ layout: Text.Layout) {
+        lineBounds = layout.map(\.typographicBounds)
+        let runs = layout.flatMap { Array($0) }
+        runBounds = runs.map(\.typographicBounds)
+        glyphBounds = runs.flatMap { run in run.map(\.typographicBounds) }
+        let indices = runs.flatMap(\.characterIndices)
+        if let base = indices.first { glyphOffsets = indices.map { base.distance(to: $0) } }
+        else { glyphOffsets = [] }
+        directions = runs.map { $0.layoutDirection == .rightToLeft }
+        truncated = layout.isTruncated
+    }
+}
+
 private final class PublicPaddingDrawCounter {
     private let lock = NSLock()
     private var draws = 0
+    private var latest: PublicPaddingGeometry?
     var count: Int { lock.lock(); defer { lock.unlock() }; return draws }
-    func record() { lock.lock(); draws += 1; lock.unlock() }
+    var geometry: PublicPaddingGeometry? { lock.lock(); defer { lock.unlock() }; return latest }
+    func record(_ layout: Text.Layout) {
+        let geometry = PublicPaddingGeometry(layout)
+        lock.lock(); defer { lock.unlock() }
+        draws += 1
+        latest = geometry
+    }
 }
 
 private func publicPaddingAxisMarkers(_ context: GraphicsContext) {
@@ -641,6 +671,8 @@ private func publicPaddingAxisMarkers(_ context: GraphicsContext) {
 private struct PublicPaddingProbe: TextRenderer {
     let displayPadding: EdgeInsets
     let recorder: PublicPaddingDrawCounter
+    var glyphShift: CGFloat = 0
+    var glyphOpacity: Double = 1
 
     func sizeThatFits(proposal: ProposedViewSize, text: TextProxy) -> CGSize {
         text.sizeThatFits(proposal)
@@ -648,9 +680,73 @@ private struct PublicPaddingProbe: TextRenderer {
 
     func draw(layout: Text.Layout, in context: inout GraphicsContext) {
         guard !layout.isEmpty else { return }
-        for line in layout { context.draw(line) }
+        // Negative controls move/fade only the glyphs. The layout snapshot and
+        // physical red/blue origin markers must remain unchanged.
+        if glyphShift == 0 && glyphOpacity == 1 {
+            for line in layout { context.draw(line) }
+        } else {
+            var glyphContext = context
+            glyphContext.translateBy(x: glyphShift, y: 0)
+            glyphContext.opacity *= glyphOpacity
+            for line in layout { glyphContext.draw(line) }
+        }
         publicPaddingAxisMarkers(context)
-        recorder.record()
+        recorder.record(layout)
+    }
+}
+
+// UIGraphics captures at scale 1. Treat antialias coverage as darkness,
+// not a binary changed-pixel count (many edge pixels can vary together).
+private struct PaddingInkGeometry {
+    var count = 0
+    var minX = Int.max, minY = Int.max, maxX = Int.min, maxY = Int.min
+    var mass = 0.0, sumX = 0.0, sumY = 0.0
+    mutating func add(x: Int, y: Int, darkness: Double) {
+        count += 1
+        minX = min(minX, x); minY = min(minY, y)
+        maxX = max(maxX, x); maxY = max(maxY, y)
+        mass += darkness
+        sumX += Double(x) * darkness; sumY += Double(y) * darkness
+    }
+    var centerX: Double { sumX / mass }
+    var centerY: Double { sumY / mass }
+    func edgesNear(_ other: Self) -> Bool {
+        count > 0 && other.count > 0 &&
+            abs(minX - other.minX) <= 1 && abs(minY - other.minY) <= 1 &&
+            abs(maxX - other.maxX) <= 1 && abs(maxY - other.maxY) <= 1
+    }
+    func centroidNear(_ other: Self) -> Bool {
+        mass > 0 && other.mass > 0 &&
+            abs(centerX - other.centerX) <= 0.5 && abs(centerY - other.centerY) <= 0.5
+    }
+}
+
+private struct PaddingGlyphComparison {
+    var before = PaddingInkGeometry(), after = PaddingInkGeometry()
+    var beforeCore = PaddingInkGeometry(), afterCore = PaddingInkGeometry()
+    var coreOverlap = 0
+    var weightOverlap = 0.0
+
+    // Nonempty core, at least 90% coincident core coverage and weighted
+    // coverage at ORIGINAL pixel locations, 5% mass drift, every bbox edge
+    // within 1 pixel and half-pixel centroid stability. No image alignment
+    // or search for a shifted match is allowed. The mass gate separately
+    // rejects opacity changes even when shapes/centroids agree.
+    var coreRatio: Double { Double(coreOverlap) / Double(max(1, max(beforeCore.count, afterCore.count))) }
+    var weightRatio: Double { weightOverlap / max(1, max(before.mass, after.mass)) }
+    var massRatio: Double { min(before.mass, after.mass) / max(1, max(before.mass, after.mass)) }
+    var stable: Bool {
+        beforeCore.count > 25 && afterCore.count > 25 &&
+            coreRatio >= 0.90 && weightRatio >= 0.90 && massRatio >= 0.95 &&
+            before.edgesNear(after) && beforeCore.edgesNear(afterCore) &&
+            before.centroidNear(after) && beforeCore.centroidNear(afterCore)
+    }
+    var summary: String {
+        String(format: "core=%.3f coverage=%.3f mass=%.3f centroidDelta=%.3f,%.3f bbox=%@ coreBBox=%@",
+               coreRatio, weightRatio, massRatio,
+               after.centerX - before.centerX, after.centerY - before.centerY,
+               before.edgesNear(after) ? "stable" : "changed",
+               beforeCore.edgesNear(afterCore) ? "stable" : "changed")
     }
 }
 
@@ -672,10 +768,28 @@ private extension TextPixels {
         precondition(count >= 8, "Missing public padding axis marker")
         return CGPoint(x: CGFloat(x) / CGFloat(count), y: CGFloat(y) / CGFloat(count))
     }
-    var paddingBlackInk: Int {
-        stride(from: 0, to: rgba.count, by: 4).filter {
-            rgba[$0] < 100 && rgba[$0 + 1] < 100 && rgba[$0 + 2] < 100
-        }.count
+    func paddingGlyphComparison(_ other: Self) -> PaddingGlyphComparison {
+        precondition(width == other.width && height == other.height)
+        var result = PaddingGlyphComparison()
+        func darkness(_ pixels: [UInt8], _ i: Int) -> Double {
+            let maximum = Int(max(pixels[i], max(pixels[i + 1], pixels[i + 2])))
+            let minimum = Int(min(pixels[i], min(pixels[i + 1], pixels[i + 2])))
+            // Exclude the chromatic calibration markers; their independent
+            // centers are checked separately. Ignore near-white (<6/255)
+            // fringes when defining the whole grayscale ink bounding box.
+            return maximum - minimum <= 24 && maximum < 250 ? Double(255 - maximum) : 0
+        }
+        for i in stride(from: 0, to: rgba.count, by: 4) {
+            let x = (i / 4) % width, y = (i / 4) / width
+            let a = darkness(rgba, i), b = darkness(other.rgba, i)
+            if a > 0 { result.before.add(x: x, y: y, darkness: a) }
+            if b > 0 { result.after.add(x: x, y: y, darkness: b) }
+            if a > 155 { result.beforeCore.add(x: x, y: y, darkness: a) }
+            if b > 155 { result.afterCore.add(x: x, y: y, darkness: b) }
+            if a > 155 && b > 155 { result.coreOverlap += 1 }
+            result.weightOverlap += min(a, b)
+        }
+        return result
     }
 }
 
@@ -703,12 +817,19 @@ extension SwiftUIClient {
                                         bottom: -padding.bottom, trailing: -padding.trailing))
             }, direction: direction)
         }
-        func text(_ string: String, _ padding: EdgeInsets, _ direction: LayoutDirection) -> TextPixels {
+        func text(_ string: String, _ padding: EdgeInsets, _ direction: LayoutDirection,
+                  glyphShift: CGFloat = 0, glyphOpacity: Double = 1) -> (TextPixels, PublicPaddingGeometry) {
             let counter = PublicPaddingDrawCounter()
             let rendered = Text(verbatim: string).font(.system(size: 24, design: .monospaced))
                 .foregroundColor(Color(white: 0))
-                .textRenderer(PublicPaddingProbe(displayPadding: padding, recorder: counter))
-            return capture(rendered, direction: direction) { counter.count > 0 }
+                .textRenderer(PublicPaddingProbe(displayPadding: padding, recorder: counter,
+                                                 glyphShift: glyphShift, glyphOpacity: glyphOpacity))
+            let pixels = capture(rendered, direction: direction) { counter.count > 0 }
+            guard let geometry = counter.geometry else { preconditionFailure("Missing padded text geometry") }
+            return (pixels, geometry)
+        }
+        func log(_ message: String) {
+            FileHandle.standardOutput.write(Data((message + "\n").utf8))
         }
         func near(_ actual: CGFloat, _ expected: CGFloat, _ label: String) {
             precondition(abs(actual - expected) <= 1,
@@ -727,23 +848,52 @@ extension SwiftUIClient {
                 near(abs(actual.y - anchor.y), padding.top, "Native negative padding top")
             }
         }
+        func checkMarkers(_ baseline: TextPixels, _ padded: TextPixels) {
+            for channel in [0, 2] {
+                let before = baseline.paddingMarkerCenter(channel)
+                let after = padded.paddingMarkerCenter(channel)
+                near(after.x, before.x, "Padded public text drawing x origin")
+                near(after.y, before.y, "Padded public text drawing y origin")
+            }
+        }
+        var controls = 0
         func checkText(_ string: String, _ direction: LayoutDirection) {
-            let baseline = text(string, zero, direction)
-            let ink = baseline.paddingBlackInk
-            precondition(ink > 25, "Custom renderer must draw actual black glyphs")
+            let (baseline, geometry) = text(string, zero, direction)
+            precondition(baseline.paddingGlyphComparison(baseline).stable,
+                         "Custom renderer must draw actual black glyphs")
             precondition(baseline.paddingMarkerCenter(2).x > baseline.paddingMarkerCenter(0).x)
-            for padding in [leftHeavy, rightHeavy] {
-                let padded = text(string, padding, direction)
-                for channel in [0, 2] {
-                    let before = baseline.paddingMarkerCenter(channel)
-                    let after = padded.paddingMarkerCenter(channel)
-                    near(after.x, before.x, "Padded public text drawing x origin")
-                    near(after.y, before.y, "Padded public text drawing y origin")
+            for (name, padding) in [("leadingHeavy", leftHeavy), ("trailingHeavy", rightHeavy)] {
+                let (padded, paddedGeometry) = text(string, padding, direction)
+                checkMarkers(baseline, padded)
+                precondition(paddedGeometry == geometry, "displayPadding changed public layout geometry")
+                let comparison = baseline.paddingGlyphComparison(padded)
+                let label = "case=\(string == "ABCD" ? "latin" : "hebrew") direction=\(direction) padding=\(name)"
+                log("PADDING_GLYPH_STABILITY \(label) \(comparison.summary) stable=\(comparison.stable)")
+                precondition(comparison.stable, "displayPadding moved or changed existing glyphs: \(comparison.summary)")
+
+                // Actual renderer mutations, not synthetic bitmap examples:
+                // markers and shaped values remain fixed. A one-point shift
+                // violates the independent centroid gate even though a
+                // one-pixel bbox tolerance permits rasterized edge variation.
+                // A strongly faded draw retains the position but loses mass.
+                if name == "leadingHeavy" && (direction == .leftToRight || string != "ABCD") {
+                    let (shifted, shiftedGeometry) = text(string, padding, direction, glyphShift: 1)
+                    let (faded, fadedGeometry) = text(string, padding, direction, glyphOpacity: 0.25)
+                    checkMarkers(padded, shifted)
+                    checkMarkers(padded, faded)
+                    precondition(paddedGeometry == shiftedGeometry && paddedGeometry == fadedGeometry,
+                                 "Negative controls changed the shaped geometry")
+                    let shift = padded.paddingGlyphComparison(shifted)
+                    let fade = padded.paddingGlyphComparison(faded)
+                    log("PADDING_GLYPH_NEGATIVE \(label) shift={\(shift.summary)} fade={\(fade.summary)}")
+                    precondition(shift.after.mass > 0 && !shift.before.centroidNear(shift.after) &&
+                                 abs(shift.after.centerX - shift.before.centerX - 1) <= 0.5 &&
+                                 abs(shift.after.centerY - shift.before.centerY) <= 0.5 && !shift.stable,
+                                 "One-point glyph-only shift was not drawn or not rejected")
+                    precondition(fade.after.mass > 0 && fade.after.mass / fade.before.mass < 0.7 &&
+                                 !fade.stable, "Strong glyph-only opacity loss was not drawn or not rejected")
+                    controls += 1
                 }
-                let budget = max(4, ink / 10)
-                precondition(abs(padded.paddingBlackInk - ink) <= budget &&
-                             padded.difference(baseline) <= budget,
-                             "displayPadding moved or changed existing glyphs")
             }
         }
 
@@ -755,6 +905,8 @@ extension SwiftUIClient {
             checkText("ABCD", direction)
         }
         checkText("אבגד", .rightToLeft)
-        print("SWIFTUI_TEXT_DISPLAY_PADDING_PUBLIC_PASS canvas=physical RTL=origin-stable LTR=origin-stable glyphs=stable reversed=checked rtl_text=stable")
+        precondition(controls == 2, "Both Latin and Hebrew negative controls must run")
+        log("SWIFTUI_TEXT_DISPLAY_PADDING_ORACLE_PASS shift=1pt-rejected opacity=0.25-rejected cases=2 geometry=exact")
+        log("SWIFTUI_TEXT_DISPLAY_PADDING_PUBLIC_PASS canvas=physical RTL=origin-stable LTR=origin-stable glyphs=stable reversed=checked rtl_text=stable")
     }
 }
