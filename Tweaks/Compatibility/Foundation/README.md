@@ -45,9 +45,12 @@ early-launch packages.
 - `FloatingPointFormatStyle.Currency.notation(_:)` returns `self` without
   changing formatting because iOS 16's `CurrencyFormatStyleConfiguration` has no
   `notation` field.
-- `Date.AnchoredRelativeFormatStyle` ignores `allowedFields` when delegating to
-  iOS 16 `RelativeDateTimeFormatter`, and uses 1-second steps for
-  `discreteInput(before:)` / `discreteInput(after:)`.
+- `Date.AnchoredRelativeFormatStyle` formats the anchor relative to the input.
+  Empty `allowedFields` yields no text or display boundaries. Nonempty field
+  restrictions are still not applied by the iOS 16 formatter; for these sets
+  `discreteInput(before:)` / `discreteInput(after:)` still step by one second
+  instead of computing calendar boundaries. The distinct `input(before:)` /
+  `input(after:)` methods account for Date/ICU conversion precision.
 - Symbol aliases are declared explicitly in `aliases.txt`.
 - `tests/foundation/test-packaged-device.sh` verifies explicit linkage and
   runtime behavior on `iPad6,4` (`iPadOS 16.7.16`, package `0.0.1-55+debug`).

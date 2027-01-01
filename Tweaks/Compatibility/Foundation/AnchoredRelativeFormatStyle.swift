@@ -59,29 +59,51 @@ public struct AnchoredRelativeFormatStyle: DiscreteFormatStyle, Codable, Hashabl
     }
 
     public func format(_ input: Date) -> String {
+        guard !allowedFields.isEmpty else { return "" }
         let formatter = RelativeDateTimeFormatter()
         formatter.locale = locale
         formatter.calendar = calendar
         formatter.unitsStyle = Self.mapUnitsStyle(unitsStyle)
         formatter.dateTimeStyle = presentation == .named ? .named : .numeric
         formatter.formattingContext = Self.mapFormattingContext(capitalizationContext)
-        return formatter.localizedString(for: input, relativeTo: anchor)
+        return formatter.localizedString(for: anchor, relativeTo: input)
     }
 
     public func discreteInput(before input: Date) -> Date? {
-        input.addingTimeInterval(-1.0)
+        guard !allowedFields.isEmpty else { return nil }
+        return input.addingTimeInterval(-1.0)
     }
 
     public func discreteInput(after input: Date) -> Date? {
-        input.addingTimeInterval(1.0)
+        guard !allowedFields.isEmpty else { return nil }
+        return input.addingTimeInterval(1.0)
     }
 
     public func input(before input: Date) -> Date? {
-        discreteInput(before: input)
+        let previous = input.addingTimeInterval(-inputUncertainty(at: input))
+        return previous < input ? previous : nil
     }
 
     public func input(after input: Date) -> Date? {
-        discreteInput(after: input)
+        let next = input.addingTimeInterval(inputUncertainty(at: input))
+        return next > input ? next : nil
+    }
+
+    // Distinguishable input step, not a calendar/display boundary. Adapted
+    // from Swift Foundation 6.1 (7d4817bc), Date+AnchoredRelativeFormatStyle
+    // and Date+ICU. Copyright (c) 2022–2023 Apple Inc. and the Swift project
+    // authors; Apache 2.0 with Runtime Library Exception (LICENSE.md).
+    private func inputUncertainty(at input: Date) -> TimeInterval {
+        func dateLoss(_ date: Date) -> TimeInterval {
+            let seconds = date.timeIntervalSinceReferenceDate
+            return abs(seconds - seconds.nextDown)
+        }
+        func icuLoss(_ date: Date) -> TimeInterval {
+            let milliseconds = date.timeIntervalSince1970 * 1000
+            let previous = Date(timeIntervalSince1970: milliseconds.nextDown / 1000)
+            return abs(date.timeIntervalSince(previous))
+        }
+        return 2 * (dateLoss(input) + icuLoss(input) + dateLoss(anchor) + icuLoss(anchor))
     }
 
     private static func mapUnitsStyle(_ style: UnitsStyle) -> RelativeDateTimeFormatter.UnitsStyle {
