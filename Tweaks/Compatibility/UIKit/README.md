@@ -130,15 +130,17 @@ ordinarily links three owned arm64 iOS 16 clients:
   converted caret/highlight geometry, update coalescing, disjoint/invalid/absent
   selection, activation, replacement, and clean detachment.
 - `UpdateLinkVisibilityClient.m` includes the owned update-link implementation
-  and links the existing phase implementation separately. It supplies a real
-  view/window hierarchy with a controlled visibility getter and drives the
-  shared dispatch path without depending on refresh timing. Its runtime
-  assertions check detached/hidden, visible, reattached and released views,
-  default-enable/zero-action driver ownership, disabled registration,
+  and links the existing phase implementation separately. Its original
+  dispatcher assertions cover detached/hidden, visible, reattached and released
+  views, default-enable/zero-action driver ownership, disabled registration,
   disable/reenable, frame-rate preference forwarding and persistence,
   convenience/generic factory behavior, weak link ownership, and reentrant
-  detachment. It checks the public CADisplayLink range, not measured display
-  cadence. It must not also link the package implementation of those classes.
+  detachment. Preserve this compile/link coverage, but its synthetic UIWindow
+  visibility getter is not a valid command-line substitute for a real
+  UIWindowScene: an authorized 141 command-line run hit UIKit's scene/window
+  assertion before acceptance markers. Visible-window/mid-dispatch native
+  acceptance needs a separate ordinary app with an OS-supplied active scene
+  and real visibility changes. It must not also link the package classes.
 - `UIKitClient.swift` uses a host-link-only compilation branch to invoke the
   **same** layout-direction regression as its full owned client. The host test
   builds the real source import modules using the configured iOS 16.5 SDK and
@@ -162,10 +164,17 @@ an ordinary authorized iOS execution environment and the following markers:
 - `UIKIT_LAYOUT_DIRECTION_PASS` and `UIKIT_TRAIT_TOKEN_LIFETIME_PASS` for the
   shared host-link fixture or full packaged client.
 
-The direct update-link fixture exercises dispatcher eligibility; verifying real
-visible-window display refresh in a packaged client requires an owned visible
-scene and ordinary authorized runtime. The existing packaged client emits its
+The original update-link markers remain separate acceptance requirements; the
+command-line fixture's failed scene context did not establish them. Real
+visible-window dispatch and display refresh require an ordinary owned app with
+an OS-supplied visible scene. The existing packaged client emits its
 `updateFired` result but does not require `true`, and its hidden window is not
 proof of a live visible-window scheduler. The host-link and
 `UIKIT_HOST_ARTIFACTS_RETAINED` markers are not runtime or visual verification.
 No device execution is required by this host gate.
+
+For the distinct no-window update-link lifecycle and expired-target diagnostic,
+see [the owned detached fixture](../../../tests/uikit/README.md#owned-detached-update-link-diagnostic).
+Its separate host-only runner does not change this three-client gate. An
+owned 141 native run passed both detached modes; those results do not replace
+any original visibility, mid-dispatch, or full packaged-client marker.
