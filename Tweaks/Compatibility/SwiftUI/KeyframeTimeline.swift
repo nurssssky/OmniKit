@@ -56,6 +56,7 @@ public struct _ResolvedKeyframeTrackContent<Value: Animatable> {
             let from = origin.animatableData
             let delta = frame.target.animatableData - from
             let duration = frame.duration
+            var nextOrigin = frame.target
             let sample: (TimeInterval) -> Vector
             if duration > 0 {
                 switch frame.interpolation {
@@ -79,6 +80,14 @@ public struct _ResolvedKeyframeTrackContent<Value: Animatable> {
                     let velocity = start ?? speed
                     sample = { from + spring.value(target: delta, initialVelocity: velocity, time: $0) }
                     speed = spring.velocity(target: delta, initialVelocity: velocity, time: duration)
+                    if index + 1 < frames.count {
+                        // A duration-limited spring may still be far from
+                        // the nominal target. Continue the following segment
+                        // from the actual presentation value and velocity at
+                        // the boundary, rather than snapping to the target.
+                        // Preserve the established terminal target policy.
+                        nextOrigin.animatableData = sample(duration)
+                    }
                 case .move:
                     sample = { _ in frame.target.animatableData }
                     speed = .zero
@@ -88,7 +97,7 @@ public struct _ResolvedKeyframeTrackContent<Value: Animatable> {
                 speed = .zero
             }
             time += duration
-            origin = frame.target
+            origin = nextOrigin
         }
         // The last value also covers a trailing MoveKeyframe or a zero-duration track.
         segments.append(Segment(start: time, end: .infinity, origin: origin, sample: nil))

@@ -1,3 +1,4 @@
+import Foundation
 #if !OMNIKIT_SWIFTUI_PROVIDER
 import SwiftUI
 #endif
@@ -57,7 +58,15 @@ public struct UnitCurve: Hashable, Sendable {
 
     private func sampleDerivativeX(at t: Double) -> Double {
         let u = 1.0 - t
-        return 3.0 * u * u * p1x + 6.0 * u * t * (p2x - p1x) + 3.0 * t * t * (1.0 - p2x)
+        if p1x > p2x {
+            // Equivalent nonnegative terms for valid unit controls. In
+            // particular x controls (1, 0) give 3*(1−2t)² without
+            // cancellation between three nearly equal terms.
+            let difference = u - t
+            return 3 * ((p1x - p2x) * difference * difference
+                        + p2x * u * u + (1 - p1x) * t * t)
+        }
+        return 3 * (p1x * u * u + 2 * (p2x - p1x) * u * t + (1 - p2x) * t * t)
     }
 
     private func sampleY(at t: Double) -> Double {
@@ -66,29 +75,54 @@ public struct UnitCurve: Hashable, Sendable {
     }
 
     private func solveParameter(forX x: Double) -> Double {
-        var t = x
-        for _ in 0..<8 {
-            let err = sampleX(at: t) - x
-            if abs(err) < 1e-12 { return t }
-            let dx = sampleDerivativeX(at: t)
-            if abs(dx) < 1e-7 { break }
-            t -= err / dx
-            if t < 0.0 || t > 1.0 { break }
+        if x <= 0 { return 0 }
+        if x >= 1 { return 1 }
+        guard x.isFinite else { return .nan }
+
+        // Two valid degeneracies have simple exact inverses.
+        if p1x == 0 && p2x == 0 { return cbrt(x) }
+        if p1x == 1 && p2x == 0 { return 0.5 + cbrt((x - 0.5) / 4) }
+
+        // Solve the reflected polynomial on the left half to avoid
+        // evaluating x(t) almost equal to 1 and losing the small difference.
+        if x > 0.5 {
+            let reflected = UnitCurve(p1x: 1 - p2x, p1y: 1 - p2y,
+                                      p2x: 1 - p1x, p2y: 1 - p1y)
+            return 1 - reflected.solveParameter(forX: 1 - x)
         }
+
+        // An absolute error in x is not an error in the curve parameter
+        // when the x derivative is small. Keep a monotonic bracket and
+        // stop only on exact floating-point evaluation or an exhausted
+        // parameter bracket, not a fixed x residual.
         var lo = 0.0
         var hi = 1.0
-        t = x
-        for _ in 0..<48 {
-            let cur = sampleX(at: t)
-            if abs(cur - x) < 1e-12 { return t }
-            if cur < x {
-                lo = t
-            } else {
-                hi = t
-            }
-            t = 0.5 * (lo + hi)
+        var t = x
+        for _ in 0..<8 {
+            let error = sampleX(at: t) - x
+            if error == 0 { return t }
+            if error < 0 { lo = t } else { hi = t }
+            let derivative = sampleDerivativeX(at: t)
+            guard derivative > 0 else { break }
+            let next = t - error / derivative
+            // Assess convergence in parameter space, at local
+            // floating-point precision, rather than a fixed x error.
+            if next == t { return t }
+            guard next > lo, next < hi else { break }
+            if abs(next - t) <= 4 * max(t.ulp, next.ulp) { return next }
+            t = next
         }
-        return t
+        // Usually fewer than 53 iterations, and much fewer after Newton
+        // steps. The wider bound also covers the exponent range of tiny
+        // positive Double values without rejecting legitimate progress.
+        for _ in 0..<1075 {
+            let midpoint = lo + (hi - lo) * 0.5
+            if midpoint == lo || midpoint == hi { return midpoint }
+            let current = sampleX(at: midpoint)
+            if current == x { return midpoint }
+            if current < x { lo = midpoint } else { hi = midpoint }
+        }
+        return lo + (hi - lo) * 0.5
     }
 }
 

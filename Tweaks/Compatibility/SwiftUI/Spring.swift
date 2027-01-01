@@ -21,12 +21,22 @@ public struct Spring: Hashable, Sendable {
     public init(mass: Double = 1, stiffness: Double, damping: Double, allowOverDamping: Bool = false) {
         self.mass = max(mass, 1e-12)
         self.stiffness = max(stiffness, 1e-12)
-        let critical = 2 * sqrt(self.mass * self.stiffness)
+        let product = self.mass * self.stiffness
+        // Keep ordinary arithmetic unchanged, but split the roots
+        // when the product overflows before the result should.
+        let root = product.isNormal ? sqrt(product) : sqrt(self.mass) * sqrt(self.stiffness)
+        let critical = 2 * root
         self.damping = max(0, allowOverDamping ? damping : min(damping, critical))
     }
 
     private var frequency: Double { sqrt(stiffness / mass) }
-    private var decay: Double { damping / (2 * mass) }
+    private var decay: Double {
+        let doubled = 2 * mass
+        // When 2*mass is finite, keep the existing single division
+        // (including tiny nonzero damping). Otherwise mass is already
+        // large enough that damping/mass cannot overflow.
+        return doubled.isFinite ? damping / doubled : 0.5 * (damping / mass)
+    }
 
     public var response: Double { 2 * .pi / frequency }
     public var duration: TimeInterval { response }
