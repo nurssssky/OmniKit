@@ -6,48 +6,6 @@ private struct PhaseSequence<Phase: Equatable>: Equatable {
     let trigger: AnimationTrigger?
 }
 
-private final class PhasePlayback: ObservableObject {
-    @Published private(set) var index = 0
-    private var pending: DispatchWorkItem?
-
-    func stop() {
-        pending?.cancel()
-        pending = nil
-    }
-
-    func reset() {
-        stop()
-        if index != 0 { index = 0 }
-    }
-
-    func play(count: Int, repeating: Bool, animation: @escaping (Int) -> Animation?) {
-        stop()
-        guard count > 1 else { return }
-        advance(after: 0, count: count, repeating: repeating, animation: animation)
-    }
-
-    private func advance(after delay: TimeInterval, count: Int, repeating: Bool,
-                         animation: @escaping (Int) -> Animation?) {
-        guard delay.isFinite else { return }
-        let work = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            self.pending = nil
-            let next = (self.index + 1) % count
-            let transition = animation(next)
-            withAnimation(transition) { self.index = next }
-            // A triggered sequence returns to its first phase and rests.
-            guard repeating || next != 0 else { return }
-            // Keep nil or zero-duration phases observable and avoid a busy loop.
-            let delay = max(1.0 / 60, transition?.estimatedDuration() ?? 0)
-            self.advance(after: delay, count: count, repeating: repeating, animation: animation)
-        }
-        pending = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
-    }
-
-    deinit { pending?.cancel() }
-}
-
 public struct PhaseAnimator<Phase: Equatable, Content: View>: View {
     private let sequence: PhaseSequence<Phase>
     private let content: (Phase) -> Content
