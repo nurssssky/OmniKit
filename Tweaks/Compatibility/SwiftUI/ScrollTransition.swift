@@ -90,7 +90,10 @@ public struct ScrollTransitionConfiguration {
         case .identity: return 0
         case .animated: return 1
         case .interactive(let curve):
-            return start > 0 ? curve.value(at: 1 - distance / start) : 1
+            // The curve progresses from fully hidden to the visible threshold.
+            // Return the complementary weight of the edge effect, not the
+            // curve evaluated with its input reversed (which swaps ease-in/out).
+            return start > 0 ? 1 - curve.value(at: distance / start) : 1
         }
     }
 }

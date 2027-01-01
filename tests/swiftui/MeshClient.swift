@@ -110,5 +110,91 @@ extension SwiftUIClient {
         check(pixels(theme.environment(\.colorScheme, .dark))(32, 32), [255, 255, 255, 255])
         check(pixels(theme.environment(\.colorScheme, .light))(32, 32), [0, 0, 0, 255])
         print("SWIFTUI_MESH_PASS corners=4 center=128 bezier=curved alpha=0.5 malformed=background axes=horizontal themes=2 interpolation=2 smooth=1 folded=bounded")
+        verifyMeshProjection()
+    }
+
+    @MainActor
+    static func verifyMeshProjection() {
+        // The iOS 16 ShapeStyle fallback projects onto one axis. Test through
+        // real public Rectangle.fill, not the separate 2D MeshGradient View.
+        let grid: [SIMD2<Float>] = (0..<9).map {
+            SIMD2(Float($0 % 3) / 2, Float($0 / 3) / 2)
+        }
+        let visible = [Color.Resolved(red: 1, green: 0, blue: 0),
+                       Color.Resolved(red: 0, green: 1, blue: 0),
+                       Color.Resolved(red: 0, green: 0, blue: 1)]
+        let hiddenHues = [Color.Resolved(red: 1, green: 0, blue: 0, opacity: 0),
+                          Color.Resolved(red: 0, green: 1, blue: 0, opacity: 0),
+                          Color.Resolved(red: 0, green: 0, blue: 1, opacity: 0)]
+        let hiddenBlack = Array(repeating: Color.Resolved(red: 0, green: 0, blue: 0, opacity: 0), count: 3)
+        func transpose(_ colors: [Color.Resolved]) -> [Color.Resolved] {
+            (0..<9).map { colors[($0 % 3) * 3 + $0 / 3] }
+        }
+        func projection(_ values: [Color.Resolved]) -> (Int, Int) -> [Int] {
+            let mesh = MeshGradient(width: 3, height: 3, locations: .points(grid),
+                                    colors: .resolvedColors(values),
+                                    smoothsColors: false, colorSpace: .device)
+            return pixels(Rectangle().fill(mesh).background(Color.black)
+                          .environment(\.layoutDirection, .leftToRight))
+        }
+        // Render an explicit native LinearGradient reference using the known
+        // premultiplied averages, rather than assuming an absolute RGB byte
+        // value across device color management and compositing.
+        func reference(_ colors: [Color], horizontal: Bool) -> (Int, Int) -> [Int] {
+            let stops = colors.enumerated().map {
+                Gradient.Stop(color: $0.element, location: CGFloat($0.offset) / 2)
+            }
+            let gradient = LinearGradient(gradient: Gradient(stops: stops),
+                                          startPoint: horizontal ? .leading : .top,
+                                          endPoint: horizontal ? .trailing : .bottom)
+            return pixels(Rectangle().fill(gradient).background(Color.black)
+                          .environment(\.layoutDirection, .leftToRight))
+        }
+        func compare(_ actual: (Int, Int) -> [Int], _ expected: (Int, Int) -> [Int],
+                     tolerance: Int, label: String) {
+            for y in 0..<64 {
+                for x in 0..<64 {
+                    let a = actual(x, y), b = expected(x, y)
+                    precondition(zip(a, b).allSatisfy { abs($0 - $1) <= tolerance },
+                                 "\(label) at \(x),\(y): RGBA \(a), expected \(b)")
+                }
+            }
+        }
+        let alpha = 2.0 / 3
+        let expected = [Color(.sRGB, red: 1, green: 0, blue: 0, opacity: alpha),
+                        Color(.sRGB, red: 0, green: 1, blue: 0, opacity: alpha),
+                        Color(.sRGB, red: 0, green: 0, blue: 1, opacity: alpha)]
+        let hues = visible + visible + hiddenHues
+        let black = visible + visible + hiddenBlack
+        let horizontal = projection(hues)
+        compare(horizontal, projection(black), tolerance: 1, label: "hidden horizontal RGB")
+        compare(horizontal, reference(expected, horizontal: true), tolerance: 3,
+                label: "horizontal hue and alpha")
+        let left = horizontal(0, 32), middle = horizontal(32, 32)
+        precondition(left[0] > 100 && left[1] < 20 && left[2] < 20 && left[3] == 255)
+        precondition(middle[1] > 100 && middle[0] < 20 && middle[2] < 20 && middle[3] == 255)
+
+        let vertical = projection(transpose(hues))
+        compare(vertical, projection(transpose(black)), tolerance: 1, label: "hidden vertical RGB")
+        compare(vertical, reference(expected, horizontal: false), tolerance: 3,
+                label: "vertical hue and alpha")
+        let top = vertical(32, 0), center = vertical(32, 32)
+        precondition(top[0] > 100 && top[1] < 20 && top[2] < 20 && top[3] == 255)
+        precondition(center[1] > 100 && center[0] < 20 && center[2] < 20 && center[3] == 255)
+
+        // Two opaque primary rows and one half-alpha secondary row:
+        // averaged alpha = 5/6, unpremultiplied secondary channel = 1/5.
+        let secondary = [Color.Resolved(red: 1, green: 1, blue: 0, opacity: 0.5),
+                         Color.Resolved(red: 0, green: 1, blue: 1, opacity: 0.5),
+                         Color.Resolved(red: 1, green: 0, blue: 1, opacity: 0.5)]
+        let weightedAlpha = 5.0 / 6
+        let weighted = [Color(.sRGB, red: 1, green: 0.2, blue: 0, opacity: weightedAlpha),
+                        Color(.sRGB, red: 0, green: 1, blue: 0.2, opacity: weightedAlpha),
+                        Color(.sRGB, red: 0.2, green: 0, blue: 1, opacity: weightedAlpha)]
+        compare(projection(visible + visible + secondary), reference(weighted, horizontal: true),
+                tolerance: 3, label: "weighted visible color and alpha")
+        compare(projection(hiddenHues + hiddenHues + hiddenHues), pixels(Color.black),
+                tolerance: 1, label: "zero alpha")
+        print("SWIFTUI_MESH_PROJECTION_PASS invisibleRGB=invariant horizontal=reference vertical=reference alpha=weighted zero=clear")
     }
 }

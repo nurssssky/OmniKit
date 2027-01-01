@@ -109,6 +109,18 @@ extension SwiftUIClient {
         compare(gray(90, 50), 0)
         compare(gray(140, 20), 128)
         compare(gray(40, 80), 64)
+        // A timing curve progresses forward from hidden to visible. At
+        // 50% visibility ease-in retains more edge effect than linear,
+        // and ease-out retains less. A reversed input swaps these values.
+        let easeIn = ScrollTransitionConfiguration.interactive(timingCurve: .easeIn)
+        let easeOut = ScrollTransitionConfiguration.interactive(timingCurve: .easeOut)
+        host.rootView = fixture(easeIn, easeOut)
+        compare(gray(140, 20), 175)
+        compare(gray(40, 80), 40)
+        host.rootView = fixture(easeOut, easeIn)
+        compare(gray(140, 20), 80)
+        compare(gray(40, 80), 87)
+        print("SWIFTUI_SCROLL_CURVE_PASS easeIn=175,87 easeOut=80,40")
         let half = ScrollTransitionConfiguration.Threshold.hidden.interpolated(towards: .centered, amount: 0.5)
         host.rootView = fixture(linear.threshold(half), .identity)
         compare(gray(40, 80), 0)

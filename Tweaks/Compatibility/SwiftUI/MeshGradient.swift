@@ -78,7 +78,12 @@ public struct MeshGradient: ShapeStyle, Equatable, View {
             background._apply(to: &shape)
             return
         }
-        let colors = values.map { SIMD4<Float>($0.red, $0.green, $0.blue, $0.opacity) }
+        // Match the raster path's premultiplied device-space colors.
+        // RGB at zero opacity must not affect the projected axis or stop hue.
+        let colors = values.map { value -> SIMD4<Float> in
+            let alpha = max(0, min(1, value.opacity))
+            return SIMD4(value.red, value.green, value.blue, 1) * alpha
+        }
         func difference(_ lhs: Int, _ rhs: Int) -> Float {
             let d = colors[lhs] - colors[rhs]
             return (d * d).sum()
@@ -109,8 +114,10 @@ public struct MeshGradient: ShapeStyle, Equatable, View {
             value /= Float(samples)
             location /= Float(samples)
             guard location.isFinite else { background._apply(to: &shape); return }
-            let color = Color(.sRGB, red: Double(value.x), green: Double(value.y), blue: Double(value.z),
-                              opacity: Double(value.w))
+            let alpha = value.w
+            let rgb = alpha > 0 ? SIMD3(value.x, value.y, value.z) / alpha : .zero
+            let color = Color(.sRGB, red: Double(rgb.x), green: Double(rgb.y), blue: Double(rgb.z),
+                              opacity: Double(alpha))
             stops.append(Gradient.Stop(color: color, location: CGFloat(max(0, min(1, location)))))
         }
         let gradient = Gradient(stops: stops.sorted { $0.location < $1.location })
