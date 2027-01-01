@@ -26,6 +26,12 @@ struct SwiftUIClient {
             return
         }
 
+        if CommandLine.arguments.dropFirst().first == "--text-baseline" {
+            verifyTextBaselinePublic()
+            print("SWIFTUI_TEXT_BASELINE_PACKAGED_COMPLETE")
+            return
+        }
+
         let leading = String(describing: ToolbarItemPlacement.topBarLeading)
         let navLeading = String(describing: ToolbarItemPlacement.navigationBarLeading)
         let trailing = String(describing: ToolbarItemPlacement.topBarTrailing)

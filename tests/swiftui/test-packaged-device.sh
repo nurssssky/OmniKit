@@ -52,7 +52,7 @@ swiftc_bin="$THEOS/toolchain/linux/iphone/bin/swiftc"
     -emit-module-path "$work/LazyClientTypes.swiftmodule" \
     -emit-module-interface-path "$work/interfaces/LazyClientTypes.swiftinterface" \
     "$here/../../Tweaks/Compatibility/SwiftUI/LazyState.swift"
-compile_client 18.0 -Onone -I "$work/interfaces" -whole-module-optimization "$here/"{SwiftUIClient,NavigationItemHostedClient,SpringClient,ScrollClient,ScrollIDPositionClient,TransitionClient,EnvironmentClient,FeedbackClient,ColorClient,ContentClient,EffectClient,ShapeClient,SubviewClient,LazyStateClient,GestureClient,GestureDisposalPublicClient,AnimationClock,KeyframeClient,KeyframeInterruptionClient,TransactionClient,PhaseClient,ScrollTargetClient,ContainerClient,PresentationClient,MeshClient,ShaderClient,KeyPressClient,SearchClient,ControlStyleClient,TextRendererClient,InvalidatableContentClient}.swift -o "$work/SwiftUIClient.o"
+compile_client 18.0 -Onone -I "$work/interfaces" -whole-module-optimization "$here/"{SwiftUIClient,NavigationItemHostedClient,SpringClient,ScrollClient,ScrollIDPositionClient,TransitionClient,EnvironmentClient,FeedbackClient,ColorClient,ContentClient,EffectClient,ShapeClient,SubviewClient,LazyStateClient,GestureClient,GestureDisposalPublicClient,AnimationClock,KeyframeClient,KeyframeInterruptionClient,TransactionClient,PhaseClient,ScrollTargetClient,ContainerClient,PresentationClient,MeshClient,ShaderClient,KeyPressClient,SearchClient,ControlStyleClient,TextRendererClient,TextBaselinePublicClient,InvalidatableContentClient}.swift -o "$work/SwiftUIClient.o"
 "${LD64_LLD:-$(command -v ld64.lld || echo "$darwin_bundle/toolset/bin/orig/ld64.lld")}" -arch arm64 \
     -platform_version ios 16.0 16.5 -syslibroot "$legacy_sdk" \
     -L"$legacy_sdk/usr/lib/swift" -ignore_auto_link \
@@ -317,7 +317,7 @@ output=$(ssh "${ssh_opts[@]}" "$tablet" "sh -s '$remote'" <<'DEVICE'
 set -eu
 cd "$1"
 uname -m
-run="timeout 60 ./SwiftUIClient && echo SWIFTUI_CLIENT_EXITED && timeout 60 ./SwiftUIClient --keyframe-interruption && echo SWIFTUI_KEYFRAME_INTERRUPTION_CLIENT_EXITED && timeout 45 ./SwiftUIClient --text-display-padding && echo SWIFTUI_TEXT_DISPLAY_PADDING_CLIENT_EXITED && timeout 60 ./SwiftUIClient --navigation-item && echo SWIFTUI_NAVIGATION_ITEM_CLIENT_EXITED && timeout 15 ./ModernProtocols && timeout 15 ./LayoutClient && timeout 15 ./test_runtime_functions && echo SWIFTUI_METADATA_COMPLETE"
+run="timeout 60 ./SwiftUIClient && echo SWIFTUI_CLIENT_EXITED && timeout 60 ./SwiftUIClient --keyframe-interruption && echo SWIFTUI_KEYFRAME_INTERRUPTION_CLIENT_EXITED && timeout 45 ./SwiftUIClient --text-display-padding && echo SWIFTUI_TEXT_DISPLAY_PADDING_CLIENT_EXITED && timeout 60 ./SwiftUIClient --navigation-item && echo SWIFTUI_NAVIGATION_ITEM_CLIENT_EXITED && timeout 45 ./SwiftUIClient --text-baseline && echo SWIFTUI_TEXT_BASELINE_CLIENT_EXITED && timeout 15 ./ModernProtocols && timeout 15 ./LayoutClient && timeout 15 ./test_runtime_functions && echo SWIFTUI_METADATA_COMPLETE"
 if [ "$(id -u)" = 0 ]; then
     chmod 755 "$1"
     exec /var/jb/usr/bin/su mobile -c "cd '$1' && $run"
@@ -392,6 +392,10 @@ grep -Fxq 'SWIFTUI_CONTROL_STYLES_PASS editors=4 inset=16 palette=pixels hover=c
 grep -Fxq 'SWIFTUI_TEXT_DRAW_PASS default=nonblank line=run,slices hidden=true opacity=ordered colors=red,blue proxy=finite invalid=native' <<< "$output"
 grep -Fxq 'SWIFTUI_TEXT_ATTRIBUTES_PASS nested=outer,inner,outer independent=true offsets=0,1,2,3,4 updates=2,7,9 appearances=1' <<< "$output"
 grep -Fxq 'SWIFTUI_TEXT_LAYOUT_PASS collections=all wrappedIndices=absolute truncation=tail baselines=increasing direction=mixed' <<< "$output"
+grep -Fxq 'SWIFTUI_TEXT_BASELINE_NATIVE_PASS single=first,last multiline=first,last update=font,spacing truncated=first,last guides=preserved pixels=aligned' <<< "$output"
+grep -Fxq 'SWIFTUI_TEXT_LAYOUTKEY_NATIVE_PASS anchor=reference layout=draw anchored=baselines update=fresh' <<< "$output"
+grep -Fxq 'SWIFTUI_TEXT_BASELINE_PACKAGED_COMPLETE' <<< "$output"
+grep -Fxq 'SWIFTUI_TEXT_BASELINE_CLIENT_EXITED' <<< "$output"
 grep -Fxq 'SWIFTUI_TEXT_ANCHORS_PASS preference=2 siblings=distinct update=1,2 fallback=pixels' <<< "$output"
 grep -Fxq 'SWIFTUI_TEXT_DISPLAY_PADDING_PUBLIC_PASS canvas=physical RTL=origin-stable LTR=origin-stable glyphs=stable reversed=checked rtl_text=stable' <<< "$output"
 grep -Fxq 'SWIFTUI_TEXT_DISPLAY_PADDING_PACKAGED_COMPLETE' <<< "$output"
