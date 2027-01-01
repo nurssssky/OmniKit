@@ -14,7 +14,7 @@ trap 'rm -rf "$work"' EXIT
 "$compiler" -module-cache-path "$work/cache" -module-name Combine -parse-as-library \
     -emit-module -emit-library -emit-module-path "$work/Combine.swiftmodule" \
     "$here/KeyframePlaybackHostCombineStandins.swift" -o "$work/libCombine.so"
-for name in PhasePlaybackLifecycleTest PhasePlaybackReentrancyProbe; do
+for name in PhasePlaybackLifecycleTest PhasePlaybackReentrancyProbe PhasePlaybackCaptureLifetimeTest; do
     "$compiler" -module-cache-path "$work/cache" -I "$work" -L "$work" -lSwiftUI -lCombine \
         -Xlinker -rpath -Xlinker "$work" -O -parse-as-library \
         "$source_dir/PhasePlayback.swift" "$here/$name.swift" -o "$work/$name"

@@ -1,6 +1,26 @@
 import Combine
 import Dispatch
+import Foundation
 import SwiftUI
+
+// Dispatch may keep a cancelled work item until its original deadline. Hold
+// the user callback separately so cancellation can release its captures now.
+private final class PhaseScheduledCallback {
+    private let lock = NSLock()
+    private var callback: (() -> Void)?
+
+    init(_ callback: @escaping () -> Void) { self.callback = callback }
+
+    func take() -> (() -> Void)? {
+        lock.lock()
+        let action = callback
+        callback = nil
+        lock.unlock()
+        // The returned strong reference also keeps capture deinitializers
+        // outside the lock, where user code may safely reenter playback.
+        return action
+    }
+}
 
 // A phase's animation factory and objectWillChange subscribers can be
 // reentrant. Only the current playback may publish an index or schedule the
@@ -21,22 +41,30 @@ final class PhasePlayback: ObservableObject {
     }
 
     private static func scheduleWork(after delay: TimeInterval, _ callback: @escaping () -> Void) -> () -> Void {
-        let work = DispatchWorkItem(block: callback)
+        let holder = PhaseScheduledCallback(callback)
+        let work = DispatchWorkItem { holder.take()?() }
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
-        return { work.cancel() }
+        return {
+            work.cancel()
+            _ = holder.take()
+        }
     }
 
-    func stop() {
+    private func invalidate() -> UInt {
         generation &+= 1
+        let token = generation
         pendingTicket = nil
         let cancel = cancelPending
         cancelPending = nil
         cancel?()
+        return token
     }
 
+    func stop() { _ = invalidate() }
+
     func reset() {
-        stop()
-        let token = generation
+        let token = invalidate()
+        guard generation == token else { return }
         if index != 0 { publish(0, generation: token) }
     }
 
@@ -48,9 +76,11 @@ final class PhasePlayback: ObservableObject {
     }
 
     func play(count: Int, repeating: Bool, animation: @escaping (Int) -> Animation?) {
-        stop()
-        guard count > 1 else { return }
-        advance(after: 0, count: count, repeating: repeating, animation: animation, generation: generation)
+        let token = invalidate()
+        // Releasing a cancelled callback can run a user capture's deinit.
+        // A newer operation entered by that code owns playback now.
+        guard generation == token, count > 1 else { return }
+        advance(after: 0, count: count, repeating: repeating, animation: animation, generation: token)
     }
 
     private func advance(after delay: TimeInterval, count: Int, repeating: Bool,
