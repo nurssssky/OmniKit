@@ -88,6 +88,19 @@ struct MeshRasterizerHostTests {
         }
     }
 
+    private static func skewedStrips(_ count: Int, transpose: Bool) -> [SIMD2<Float>] {
+        // For each x, y=(1-x)*t²+x*(2t-t²) is strictly increasing with
+        // row t. These narrow slanted cells tile the square without folds.
+        let strips = (0..<count).map { row -> (SIMD2<Float>, SIMD2<Float>) in
+            let t = Float(row) / Float(count - 1)
+            return (SIMD2(0, t*t), SIMD2(1, 2*t-t*t))
+        }
+        if transpose {
+            return strips.map { SIMD2($0.0.y, $0.0.x) } + strips.map { SIMD2($0.1.y, $0.1.x) }
+        }
+        return strips.flatMap { [$0.0, $0.1] }
+    }
+
     private static func rendered(_ mesh: MeshGradient, _ label: String) -> CGImage {
         guard let image = mesh.image(in: EnvironmentValues()) else {
             print("MESH_SAMPLE_BUDGET_FAIL: \(label) unexpectedly fell back")
@@ -117,6 +130,45 @@ struct MeshRasterizerHostTests {
                 image.pixels[$0] == 255 && image.pixels[$0+1] == 0 &&
                     image.pixels[$0+2] == 0 && image.pixels[$0+3] == 255
             }, "\(columns)x\(rows) dense grid coverage")
+        }
+
+        // Even a 128-vertex, nonoverlapping skewed grid previously exhausted
+        // the sample budget. Cover both orientations, including the maximum
+        // allowed 4096 vertices; uniform opaque red has an exact pixel oracle.
+        for count in [64, 2048] {
+            for transpose in [false, true] {
+                let points = skewedStrips(count, transpose: transpose)
+                let mesh = MeshGradient(width: transpose ? count : 2, height: transpose ? 2 : count,
+                                        locations: .points(points), colors: Array(repeating: red, count: points.count))
+                let image = rendered(mesh, "\(count) skewed strips transposed=\(transpose)")
+                require(stride(from: 0, to: image.pixels.count, by: 4).allSatisfy {
+                    image.pixels[$0] == 255 && image.pixels[$0+1] == 0 &&
+                        image.pixels[$0+2] == 0 && image.pixels[$0+3] == 255
+                }, "\(count) skewed strips transposed=\(transpose) coverage")
+            }
+        }
+
+        // Along an unsmoothed two-column mesh, x is the affine color
+        // coordinate no matter how the intermediate horizontal rows bend.
+        let skewed = MeshGradient(width: 2, height: 8, locations: .points(skewedStrips(8, transpose: false)),
+                                  colors: (0..<8).flatMap { _ in [red, green] })
+        let skewedImage = rendered(skewed, "skewed linear color oracle")
+        for y in 0..<128 {
+            for x in 0..<128 {
+                let u = (Double(x) + 0.5) / 128
+                check(skewedImage.pixel(x, y), [Int(((1-u)*255).rounded()), Int((u*255).rounded()), 0, 255], tolerance: 1)
+            }
+        }
+
+        // Finite but subpixel geometry, collapsed cells, and wholly
+        // offscreen cells must not trap or write a phantom sample.
+        for (label, points) in [
+            ("subpixel sliver", [[0.51,0], [0.5100001,0], [0.51,1], [0.5100001,1]] as [SIMD2<Float>]),
+            ("collapsed", [[0.51,0], [0.51,0], [0.51,1], [0.51,1]]),
+            ("offscreen", [[-0.2,0], [-0.1,0], [-0.2,1], [-0.1,1]]),
+        ] {
+            let mesh = MeshGradient(width: 2, height: 2, locations: .points(points), colors: Array(repeating: red, count: 4))
+            require(rendered(mesh, label).pixels.allSatisfy { $0 == 0 }, "\(label) painted a sample")
         }
 
         let points = regular(2, 2)
@@ -172,6 +224,19 @@ struct MeshRasterizerHostTests {
         let overlap = MeshGradient(width: 64, height: 64, locations: .points(folded),
                                    colors: Array(repeating: red, count: 4096))
         require(overlap.image(in: EnvironmentValues()) == nil, "folded grid bypassed the sample budget")
-        print("MESH_SAMPLE_BUDGET_HOST_PASS dense=2x2048,2048x2 full=2x16384 corners=4 smooth=1 cropped=1 curved=1 seams=covered folded=bounded")
+
+        // Repeated thin diagonal bands contain no pixel centers (their
+        // y-x offsets lie strictly between 0 and 1/128), yet every triangle
+        // has a tall bounding box. The separate row budget must stop these
+        // folds even though they never exhaust the painted-sample budget.
+        let narrowFolds: [SIMD2<Float>] = (0..<4096).map { index in
+            let x: Float = index % 2 == 0 ? 0 : 0.998
+            let offset: Float = (index / 64) % 2 == 0 ? 0.001 : 0.0011
+            return SIMD2(x, x + offset)
+        }
+        let emptyFold = MeshGradient(width: 64, height: 64, locations: .points(narrowFolds),
+                                     colors: Array(repeating: red, count: narrowFolds.count))
+        require(emptyFold.image(in: EnvironmentValues()) == nil, "empty diagonal folds bypassed the row budget")
+        print("MESH_SAMPLE_BUDGET_HOST_PASS dense=2x2048,2048x2 full=2x16384 corners=4 smooth=1 cropped=1 curved=1 seams=covered folded=bounded skewed=4x16384 skewed_ramp=16384 empty=3 row_budget=bounded")
     }
 }

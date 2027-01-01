@@ -26,46 +26,88 @@ private struct MeshRasterizer {
     static let side = 128
     var pixels = [UInt8](repeating: 0, count: side * side * 4)
     // Folded grids can cover the entire image thousands of times. Limit
-    // bounding-box visits and discard a partial render if the budget runs out.
+    // sample visits and also bound the work of scanning rows that contain
+    // few or no samples. Discard a partial render if either budget runs out.
     var remainingSamples = side * side * 32
+    private var remainingRows = side * side * 32
+    var exhausted: Bool { remainingSamples < 0 || remainingRows < 0 }
 
-    private func cross(_ a: Point, _ b: Point) -> Float { a.x * b.y - a.y * b.x }
+    private func cross(_ a: SIMD2<Double>, _ b: SIMD2<Double>) -> Double { a.x * b.y - a.y * b.x }
 
     mutating func draw(_ a: Vertex, _ b: Vertex, _ c: Vertex) {
-        let ab = b.point - a.point
-        let ac = c.point - a.point
+        func finite(_ p: Point) -> Bool { p.x.isFinite && p.y.isFinite }
+        guard !exhausted, finite(a.point), finite(b.point), finite(c.point) else { return }
+        // Use the same affine barycentric calculation for scanline clipping
+        // and for inner sample acceptance. Double avoids avoidable Float
+        // overflow/cancellation for narrow or partly offscreen triangles.
+        let origin = SIMD2(Double(a.point.x), Double(a.point.y))
+        let ab = SIMD2(Double(b.point.x), Double(b.point.y)) - origin
+        let ac = SIMD2(Double(c.point.x), Double(c.point.y)) - origin
         let determinant = cross(ab, ac)
         guard determinant.isFinite && abs(determinant) > 1e-10 else { return }
-        let scale = Float(Self.side)
+        let scale = Double(Self.side)
+        let tolerance = 0.00001
         func range(_ x: Float, _ y: Float, _ z: Float) -> Range<Int> {
-            let minimum = min(x, y, z)
-            let maximum = max(x, y, z)
+            let minimum = Double(min(x, y, z))
+            let maximum = Double(max(x, y, z))
             let start = min(1, max(0, minimum)) * scale
             let end = min(1, max(0, maximum)) * scale
-            // A subpixel cell can intersect many pixel squares without
-            // containing even one sample center. Do not spend the visit
-            // budget on those empty axes. Allow for the barycentric edge
-            // tolerance (up to two negative weights) and Float roundoff.
-            let margin = (Double(maximum) - Double(minimum)) * 0.000021 + Double(Float.ulpOfOne) * 8
-            let firstCenter = (min(1, max(0, Double(minimum) - margin)) * Double(scale) - 0.5).rounded(.up)
-            let lastCenter = (min(1, max(0, Double(maximum) + margin)) * Double(scale) - 0.5).rounded(.down)
+            // Bound to the clipped box, retaining the existing subpixel
+            // rejection with tolerance for two slightly negative weights.
+            let margin = (maximum - minimum) * 0.000021 + Double(Float.ulpOfOne) * 8
+            let firstCenter = (min(1, max(0, minimum - margin)) * scale - 0.5).rounded(.up)
+            let lastCenter = (min(1, max(0, maximum + margin)) * scale - 0.5).rounded(.down)
             guard firstCenter <= lastCenter else { return 0..<0 }
             return Int(start)..<Int(end.rounded(.up))
         }
         let columns = range(a.point.x, b.point.x, c.point.x)
         let rows = range(a.point.y, b.point.y, c.point.y)
         guard !columns.isEmpty, !rows.isEmpty else { return }
-        remainingSamples -= columns.count * rows.count
-        guard remainingSamples >= 0 else { return }
+        remainingRows -= rows.count
+        guard !exhausted else { return }
         let colorAB = b.color - a.color
         let colorAC = c.color - a.color
+        let uStep = ac.y / (determinant * scale)
+        let vStep = -ab.y / (determinant * scale)
+        let firstX = 0.5 / scale - origin.x
         for y in rows {
-            for x in columns {
-                let distance = (Point(Float(x), Float(y)) + 0.5) / scale - a.point
-                let u = cross(distance, ac) / determinant
-                let v = cross(ab, distance) / determinant
-                guard u >= -1e-5, v >= -1e-5, u + v <= 1.00001 else { continue }
-                let rgba = a.color + colorAB * u + colorAC * v
+            let distance = SIMD2(firstX, (Double(y) + 0.5) / scale - origin.y)
+            let uStart = cross(distance, ac) / determinant
+            let vStart = cross(ab, distance) / determinant
+            // u(x), v(x), and 1-u(x)-v(x) are affine in the sample column.
+            // The intersection of their three tolerant half-planes is an
+            // interval. A bounding rectangle grossly overcharges skewed,
+            // nonoverlapping thin cells; charge only this conservative span.
+            var lower = Double(columns.lowerBound)
+            var upper = Double(columns.upperBound - 1)
+            // Expand by a roundoff bound for the affine evaluations and the
+            // subtraction forming the third weight. The inner acceptance
+            // test remains authoritative; this cannot add colored samples.
+            let slack = 16 * Double.ulpOfOne * (1 + abs(uStart) + abs(vStart)
+                + (abs(uStep) + abs(vStep)) * scale)
+            let threshold = -tolerance - slack
+            func restrict(_ step: Double, _ start: Double) -> Bool {
+                if step == 0 { return start >= threshold }
+                let edge = (threshold - start) / step
+                if step > 0 { lower = max(lower, edge) }
+                else { upper = min(upper, edge) }
+                return lower <= upper
+            }
+            guard restrict(uStep, uStart), restrict(vStep, vStart),
+                  restrict(-uStep - vStep, 1 - uStart - vStart),
+                  lower.isFinite, upper.isFinite else { continue }
+            // Bounds are clipped to integer-convertible image indices.
+            let roundingSlack = 32 * Double.ulpOfOne * scale
+            let first = max(columns.lowerBound, Int((lower - roundingSlack).rounded(.up)))
+            let last = min(columns.upperBound - 1, Int((upper + roundingSlack).rounded(.down)))
+            guard first <= last else { continue }
+            remainingSamples -= last - first + 1
+            guard !exhausted else { return }
+            for x in first...last {
+                let u = uStart + uStep * Double(x)
+                let v = vStart + vStep * Double(x)
+                guard u >= -tolerance, v >= -tolerance, u + v <= 1 + tolerance else { continue }
+                let rgba = a.color + colorAB * Float(u) + colorAC * Float(v)
                 let index = (y * Self.side + x) * 4
                 let alpha = max(0, min(1, rgba.w))
                 for channel in 0..<3 {
@@ -143,7 +185,7 @@ extension MeshGradient {
                     for x in 0..<steps {
                         rasterizer.draw(prior[x], prior[x + 1], current[x])
                         rasterizer.draw(current[x], prior[x + 1], current[x + 1])
-                        guard rasterizer.remainingSamples >= 0 else { return nil }
+                        guard !rasterizer.exhausted else { return nil }
                     }
                     prior = current
                 }
