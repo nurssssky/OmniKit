@@ -85,8 +85,33 @@ public extension Text {
             public var characterIndices: [CharacterIndex] { self[indices].characterIndices }
 
             public static func == (lhs: Self, rhs: Self) -> Bool {
-                lhs.origin == rhs.origin && lhs.text.isEqual(to: rhs.text)
-                    && lhs.typographicBounds == rhs.typographicBounds && lhs.characterIndices == rhs.characterIndices
+                guard lhs.origin == rhs.origin, lhs.text.isEqual(to: rhs.text) else { return false }
+                if lhs.glyphs === rhs.glyphs && lhs.characterIndexOffset == rhs.characterIndexOffset { return true }
+                guard lhs.endIndex == rhs.endIndex, lhs.layoutDirection == rhs.layoutDirection,
+                      lhs.typographicBounds == rhs.typographicBounds, lhs.characterIndices == rhs.characterIndices else {
+                    return false
+                }
+                // Equal whole-run width need not mean equal glyph placement.
+                // RunSlice equality in turn compares its run, so traversing
+                // the collection with elementsEqual here would recurse.
+                let count = lhs.endIndex
+                guard count > 0 else { return true }
+                func match<T: Equatable>(_ zero: T, _ copy: (CTRun, CFRange, UnsafeMutablePointer<T>) -> Void) -> Bool {
+                    let capacity = Swift.min(count, 64)
+                    var left = Array(repeating: zero, count: capacity)
+                    var right = left
+                    var start = 0
+                    while start < count {
+                        let length = Swift.min(capacity, count - start)
+                        let range = CFRange(location: start, length: length)
+                        copy(lhs.glyphs, range, &left)
+                        copy(rhs.glyphs, range, &right)
+                        for i in 0..<length where left[i] != right[i] { return false }
+                        start += length
+                    }
+                    return true
+                }
+                return match(CGPoint.zero, CTRunGetPositions) && match(CGSize.zero, CTRunGetAdvances)
             }
         }
 
