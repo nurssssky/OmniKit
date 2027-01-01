@@ -67,5 +67,20 @@ func verifyRunSliceAndAttributeInvariants() {
     let firstAttributed = attributed(first)
     precondition(firstAttributed.isEqual(to: attributed(same)))
     precondition(!firstAttributed.isEqual(to: attributed(changed)))
+
+    // Both placements use the same real Core Text glyphs. Once their public
+    // origins match, equality must not depend on the original placement.
+    let ctLine = CTLineCreateWithAttributedString(long.text)
+    let ctRuns = CTLineGetGlyphRuns(ctLine) as! [CTRun]
+    func placed(_ origin: CGPoint) -> Text.Layout.Line {
+        .init(line: ctLine, runs: ctRuns.map {
+            .init(glyphs: $0, text: long.text, characterIndexOffset: 0, origin: origin)
+        }, origin: origin)
+    }
+    let reference = placed(.init(x: 20, y: 30))
+    var moved = placed(.zero)
+    precondition(moved != reference)
+    moved.origin = reference.origin
+    precondition(moved.elementsEqual(reference) && moved == reference)
     print("SWIFTUI_TEXT_INVARIANTS_PASS slice=clamped replacement=clamped empty=consistent equality=value identity=immutable")
 }

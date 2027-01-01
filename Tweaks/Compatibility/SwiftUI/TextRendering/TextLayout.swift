@@ -56,7 +56,9 @@ public extension Text {
             }
 
             public static func == (lhs: Self, rhs: Self) -> Bool {
-                lhs.origin == rhs.origin && lhs.runs == rhs.runs && lhs.typographicBounds == rhs.typographicBounds
+                // Subscript projects the current line origin into each run;
+                // the raw run objects still hold their original placement.
+                lhs.origin == rhs.origin && lhs.elementsEqual(rhs) && lhs.typographicBounds == rhs.typographicBounds
             }
         }
 
