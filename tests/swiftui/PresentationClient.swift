@@ -53,19 +53,44 @@ extension SwiftUIClient {
         host.preferredContentSize = CGSize(width: 50, height: 60)
         window.addSubview(host.view)
         host.view.frame = window.bounds
-        func flush() {
-            host.view.setNeedsLayout()
-            host.view.layoutIfNeeded()
+        func flush(_ controller: UIViewController, expected: CGSize) {
+            controller.view.setNeedsLayout()
+            controller.view.layoutIfNeeded()
+            runFrames(for: 0.75, until: { controller.preferredContentSize == expected })
+            // Allow pending layout turns to settle even if the expected value
+            // was already seen. The caller asserts the final property.
             runFrames(for: 0.06)
         }
-        flush()
+        flush(host, expected: CGSize(width: 145, height: 80))
         precondition(host.preferredContentSize == CGSize(width: 145, height: 80), "preferred=\(host.preferredContentSize)")
         host.rootView = fixture(width: 96, height: 70)
-        flush()
+        flush(host, expected: CGSize(width: 145, height: 70))
         precondition(host.preferredContentSize == CGSize(width: 145, height: 70), "sticky=\(host.preferredContentSize)")
         host.view.removeFromSuperview()
         precondition(host.preferredContentSize == CGSize(width: 50, height: 60))
+
+        // A caller-native update made between two adapter layout writes is
+        // the new baseline. A subsequent layout must not resurrect the old
+        // initial preferredContentSize when the marker disappears.
+        let changed = UIHostingController(rootView: fixture(width: 140, height: 75))
+        changed.modalPresentationStyle = .formSheet
+        changed.preferredContentSize = CGSize(width: 35, height: 45)
+        window.addSubview(changed.view)
+        changed.view.frame = window.bounds
+        flush(changed, expected: CGSize(width: 140, height: 75))
+        precondition(changed.preferredContentSize == CGSize(width: 140, height: 75))
+        let callerSize = CGSize(width: 92, height: 52)
+        changed.preferredContentSize = callerSize
+        precondition(changed.preferredContentSize == callerSize, "caller write was not observed")
+        changed.rootView = fixture(width: 105, height: 68)
+        flush(changed, expected: CGSize(width: 140, height: 68))
+        precondition(changed.preferredContentSize == CGSize(width: 140, height: 68),
+                     "later layout=\(changed.preferredContentSize)")
+        changed.view.removeFromSuperview()
+        precondition(changed.preferredContentSize == callerSize,
+                     "caller size lost: \(changed.preferredContentSize)")
         print("SWIFTUI_SIZING_PASS custom=43x25 fitted=31x17 form=540x620 page=768x210 sticky=145x70 restored=true")
+        print("SWIFTUI_SIZING_CALLER_OWNERSHIP_PASS caller=92x52 later=140x68 restored=true")
     }
 
     @MainActor

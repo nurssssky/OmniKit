@@ -47,8 +47,7 @@ private struct PreferredPresentationSize: UIViewRepresentable {
 
     final class Marker: UIView {
         private weak var host: UIViewController?
-        private var previous: CGSize?
-        private var written: CGSize?
+        private var ownership = PreferredPresentationSizeOwnership()
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
@@ -58,12 +57,12 @@ private struct PreferredPresentationSize: UIViewRepresentable {
         }
 
         func restore() {
-            if let host, let previous, host.preferredContentSize == written {
-                host.preferredContentSize = previous
-            }
+            let controller = host
+            let restoration = ownership.restoration(current: controller?.preferredContentSize)
             host = nil
-            previous = nil
-            written = nil
+            if let controller, let restoration {
+                controller.preferredContentSize = restoration
+            }
         }
 
         override func layoutSubviews() {
@@ -78,11 +77,11 @@ private struct PreferredPresentationSize: UIViewRepresentable {
                     if controller !== host {
                         restore()
                         host = controller
-                        previous = controller.preferredContentSize
                     }
-                    guard controller.preferredContentSize != bounds.size else { return }
-                    written = bounds.size
-                    controller.preferredContentSize = bounds.size
+                    if let assignment = ownership.assignment(current: controller.preferredContentSize,
+                                                             desired: bounds.size) {
+                        controller.preferredContentSize = assignment
+                    }
                     return
                 }
                 responder = current.next
