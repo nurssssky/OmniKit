@@ -40,7 +40,9 @@ extension SwiftUIClient {
         precondition(measure(.fitted, offered) == CGSize(width: 31, height: 17))
         precondition(measure(.form.fitted(horizontal: false, vertical: true), offered) == CGSize(width: 120, height: 17))
         precondition(measure(.page.fitted(horizontal: true, vertical: false), offered) == CGSize(width: 31, height: 80))
-        precondition(measure(.form, .init(width: 700, height: 800)) == CGSize(width: 540, height: 620))
+        let wide = ProposedViewSize(width: 700, height: 800)
+        precondition(measure(.form, wide) == CGSize(width: 540, height: 620))
+        precondition(measure(.automatic, wide) == measure(.form, wide))
         precondition(measure(.page, .init(width: 800, height: 210)) == CGSize(width: 768, height: 210))
 
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 300, height: 220))

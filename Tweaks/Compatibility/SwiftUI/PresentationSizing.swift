@@ -26,7 +26,8 @@ public struct PresentationSizingContext {
 
 public struct AutomaticPresentationSizing: PresentationSizing, Sendable {
     public func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext) -> ProposedViewSize {
-        context.available
+        // The iOS/iPadOS automatic strategy resolves to form sizing.
+        FormPresentationSizing().proposedSize(for: root, context: context)
     }
 }
 
@@ -77,8 +78,13 @@ private struct AdjustedSizing<Base: PresentationSizing>: PresentationSizing {
         var proposal = base.proposedSize(for: root, context: context)
         if sticky {
             if let previous = context.previous {
-                if horizontal { proposal.width = max(previous.width, proposal.width ?? 0) }
-                if vertical { proposal.height = max(previous.height, proposal.height ?? 0) }
+                // An unspecified axis is content-sized, not zero. Resolve
+                // only the missing sticky dimensions, using the base proposal
+                // in one measurement so the other axis still constrains it.
+                let needsIdeal = (horizontal && proposal.width == nil) || (vertical && proposal.height == nil)
+                let ideal = needsIdeal ? root.sizeThatFits(proposal) : .zero
+                if horizontal { proposal.width = max(previous.width, proposal.width ?? ideal.width) }
+                if vertical { proposal.height = max(previous.height, proposal.height ?? ideal.height) }
             }
         } else {
             let ideal = root.sizeThatFits(ProposedViewSize(width: horizontal ? nil : proposal.width,
