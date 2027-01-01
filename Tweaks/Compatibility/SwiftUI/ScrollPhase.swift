@@ -21,10 +21,17 @@ public struct ScrollPhaseChangeContext {
 private final class PhaseHistory {
     var phase = ScrollPhase.idle
     var offset: CGPoint?
-    var pending: DispatchWorkItem?
+    private let idleConfirmation = ScrollPhaseIdleConfirmation()
 
     func observe(_ scroll: UIScrollView, confirmIdle: Bool = false,
                  action: @escaping (ScrollPhase, ScrollPhase, ScrollPhaseChangeContext) -> Void) {
+        // Refresh the callback even if the current offset did not move while
+        // the confirmation timer is pending. A SwiftUI update can replace it.
+        let confirmation: @MainActor () -> Void = { [weak self, weak scroll] in
+            guard let self, let scroll else { return }
+            self.observe(scroll, confirmIdle: true, action: action)
+        }
+        idleConfirmation.replace(confirmation)
         let moved = offset.map { $0 != scroll.contentOffset } ?? false
         offset = scroll.contentOffset
         let next: ScrollPhase
@@ -36,7 +43,7 @@ private final class PhaseHistory {
             next = .tracking
         } else if moved {
             next = .animating
-        } else if !confirmIdle && pending != nil {
+        } else if !confirmIdle && idleConfirmation.isPending {
             // SwiftUI can refresh the marker while a scroll is still moving.
             return
         } else {
@@ -54,15 +61,10 @@ private final class PhaseHistory {
 
         // iOS 16 has no delegate-free end-of-deceleration notification.
         // Confirm that movement has stopped before delivering idle.
-        pending?.cancel()
-        pending = nil
         if next == .animating || next == .decelerating {
-            let work = DispatchWorkItem { [weak self, weak scroll] in
-                guard let self, let scroll else { return }
-                self.observe(scroll, confirmIdle: true, action: action)
-            }
-            pending = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08, execute: work)
+            idleConfirmation.schedule(confirmation)
+        } else {
+            idleConfirmation.cancel()
         }
     }
 }
