@@ -252,7 +252,9 @@ def extract_providers(stream, destination, expected):
 def verify_graph(providers, profile):
     ids = {p['install_id']['path']: name for name, p in providers.items()}
     require(len(ids) == len(providers), 'duplicate provider install names')
-    known_ids = {provider_policy(n, profile)[0]: n for n in KNOWN}
+    # A provider's alternate profile ID must not masquerade as an external
+    # system dependency, even if the required current-profile edge exists.
+    known_ids = {provider_policy(n, p)[0] for n in KNOWN for p in ('libraries', 'embedded')}
     required = {'libOmniKitSwiftUI.dylib': {'libOmniKitResources.dylib', 'libOmniKitSymbols.dylib', 'libswiftObservation.dylib'},
                 'libOmniKitUIKit.dylib': {'libOmniKitResources.dylib'},
                 'libOmniKitSwiftUITextSelection.dylib': {'libOmniKitSwiftCore.dylib'}}

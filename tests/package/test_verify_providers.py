@@ -223,6 +223,28 @@ class GraphTests(unittest.TestCase):
         verify_graph(base_graph('libraries', ['uikit']), 'libraries')
         verify_graph(base_graph('embedded', ['uikit', 'core_extras', 'text_selection']), 'embedded')
 
+    def test_embedded_rejects_extra_default_absolute_symbols_dependency(self):
+        graph = base_graph('embedded')
+        swiftui = graph['libOmniKitSwiftUI.dylib']['dependencies']
+        # An unrelated native system framework remains an ordinary external
+        # dependency; only known mixed-profile provider identities are rejected.
+        native = {'path': '/System/Library/Frameworks/Foundation.framework/Foundation', 'kind': 'LC_LOAD_DYLIB'}
+        swiftui.append(native)
+        verify_graph(graph, 'embedded')
+        self.assertIsNone(native['owned_provider'])
+        self.assertIn('@rpath/libOmniKitSymbols.dylib', {d['path'] for d in swiftui})
+        swiftui.append({'path': '/System/Library/Frameworks/Symbols.framework/Symbols', 'kind': 'LC_LOAD_DYLIB'})
+        with self.assertRaisesRegex(ValueError, 'unresolved package-owned or relative dependency'):
+            verify_graph(graph, 'embedded')
+
+    def test_embedded_rejects_extra_default_absolute_observation_dependency(self):
+        graph = base_graph('embedded')
+        swiftui = graph['libOmniKitSwiftUI.dylib']['dependencies']
+        self.assertIn('@rpath/libswiftObservation.dylib', {d['path'] for d in swiftui})
+        swiftui.append({'path': '/usr/lib/swift/libswiftObservation.dylib', 'kind': 'LC_LOAD_DYLIB'})
+        with self.assertRaisesRegex(ValueError, 'unresolved package-owned or relative dependency'):
+            verify_graph(graph, 'embedded')
+
     def test_missing_edge_and_unapproved_path(self):
         for path in ('@rpath/libOmniKitSwiftCore.dylib', '/private/build/leak.dylib'):
             graph = base_graph()
