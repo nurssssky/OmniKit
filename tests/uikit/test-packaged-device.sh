@@ -82,6 +82,7 @@ grep -Fxq 'UIKIT_ACCESSIBILITY_PASS toggle=button categories=isolated priorities
 grep -Fxq 'UIKIT_UPDATE_DEFAULT_PASS enabled=true' <<< "$output"
 grep -Fxq 'UIKIT_UPDATE_LIFETIME_PASS active=released stopped=released' <<< "$output"
 grep -Fxq 'UIKIT_TRAIT_FILTER_PASS unchanged=0 unrelated=0 mixed=1 unregister=ok' <<< "$output"
+grep -Fxq 'UIKIT_TRAIT_TOKEN_LIFETIME_PASS unregister=released independent=preserved owner=released token=retained' <<< "$output"
 grep -Fxq 'UIKIT_TRAIT_RESTORE_PASS view=restored controller=light external=preserved' <<< "$output"
 grep -Fxq 'UIKIT_RESOURCES_PASS bundle=7x3 missingImage=empty missingColor=clear' <<< "$output"
 grep -Fxq 'POPOVER_FRAME_PASS child=20,40,80,50 self=bounds orphan=nil barCustom=ok barBare=nil' <<< "$output"

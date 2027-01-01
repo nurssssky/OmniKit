@@ -128,6 +128,8 @@ swift_common=(
     | sort -u > "$work/bindings"
 comm -12 "$work/imports" "$work/exports" > "$work/expected"
 diff -u "$work/expected" "$work/bindings"
+grep -Fxq '_$sSo6UIViewC5UIKitE23registerForTraitChanges_7handlerSo25UITraitChangeRegistration_pSayAC0H10Definition_pXpG_yx_So0H10CollectionCtctSo0H11EnvironmentRzlF' "$work/bindings"
+grep -Fxq '_$sSo6UIViewC5UIKitE25unregisterForTraitChangesyySo25UITraitChangeRegistration_pF' "$work/bindings"
 grep -Fxq '_$sSo41UIPopoverPresentationControllerSourceItemP5UIKitE5frame2inSo6CGRectVSgSo6UIViewC_tF' "$work/bindings"
 grep -Fxq '_$s5UIKit15UIMutableTraitsPAAE15layoutDirectionSo024UITraitEnvironmentLayoutE0Vvs' "$work/bindings"
 grep -Fxq '_$sSo6UIViewC5UIKitE14traitOverridesAC07UITraitD0Vvg' "$work/bindings"

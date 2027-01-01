@@ -11,6 +11,11 @@ private struct FeatureFlagTrait: UITraitDefinition {
     static let defaultValue: Bool = false
 }
 
+private final class RegistrationCaptureProbe: NSObject {
+    var calls = 0
+    func observe() { calls += 1 }
+}
+
 #if !OMNIKIT_LAYOUT_DIRECTION_HOST
 private struct OptionalWidthTrait: UITraitDefinition {
     static let defaultValue: CGFloat? = 44
@@ -131,10 +136,61 @@ struct UIKitClient {
         print("POPOVER_GEOMETRY_PASS guide=39,55,50,35 transformed=85,75,60,60 sameWindow=ok")
     }
 
+    static func verifyTraitRegistrationLifetime() {
+        // Two independent registrations on the same owner. Keep both opaque
+        // tokens alive beyond explicit cancellation, but never capture the
+        // observed view itself in the closures.
+        let view = UIView()
+        weak var firstCapture: RegistrationCaptureProbe?
+        weak var secondCapture: RegistrationCaptureProbe?
+        // Let the compiler infer the opaque protocol's type from the real
+        // import. The legacy bridge does not expose a named token type here.
+        let retained = autoreleasepool {
+            let first = RegistrationCaptureProbe()
+            let second = RegistrationCaptureProbe()
+            firstCapture = first
+            secondCapture = second
+            let firstToken = view.registerForTraitChanges([UITraitUserInterfaceStyle.self]) {
+                (_: UIView, _: UITraitCollection) in first.observe()
+            }
+            let secondToken = view.registerForTraitChanges([UITraitHorizontalSizeClass.self]) {
+                (_: UIView, _: UITraitCollection) in second.observe()
+            }
+            return (firstToken, secondToken)
+        }
+        precondition(firstCapture != nil && secondCapture != nil)
+        autoreleasepool { view.unregisterForTraitChanges(retained.0) }
+        precondition(firstCapture == nil && secondCapture != nil)
+        autoreleasepool { view.unregisterForTraitChanges(retained.1) }
+        precondition(secondCapture == nil)
+        withExtendedLifetime(retained) {}
+
+        // Destruction of the observed object also removes registrations even
+        // if its caller kept the token. No closure holds the owner itself.
+        weak var destroyedOwner: UIView?
+        weak var destroyedCapture: RegistrationCaptureProbe?
+        let retainedAfterOwner = autoreleasepool {
+            let owner = UIView()
+            let capture = RegistrationCaptureProbe()
+            destroyedOwner = owner
+            destroyedCapture = capture
+            let token = owner.registerForTraitChanges([UITraitUserInterfaceStyle.self]) {
+                (_: UIView, _: UITraitCollection) in capture.observe()
+            }
+            precondition(destroyedCapture != nil)
+            withExtendedLifetime(owner) {}
+            return token
+        }
+        precondition(destroyedOwner == nil && destroyedCapture == nil)
+        withExtendedLifetime(retainedAfterOwner) {}
+        print("UIKIT_TRAIT_TOKEN_LIFETIME_PASS unregister=released independent=preserved owner=released token=retained")
+    }
+
 #if OMNIKIT_LAYOUT_DIRECTION_HOST
     static func main() {
         verifyLayoutDirectionOverrides()
         verifyPopoverGeometry()
+        verifyTraitRegistrationLifetime()
     }
 #else
     static func verifyAccessibility() {
@@ -227,6 +283,7 @@ struct UIKitClient {
         verifyAccessibility()
         verifyLayoutDirectionOverrides()
         verifyPopoverGeometry()
+        verifyTraitRegistrationLifetime()
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 300, height: 300))
         let root = UIView(frame: CGRect(x: 0, y: 0, width: 300, height: 300))
         let child = UIView(frame: CGRect(x: 20, y: 40, width: 80, height: 50))

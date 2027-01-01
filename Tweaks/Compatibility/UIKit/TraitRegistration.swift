@@ -3,23 +3,30 @@ import Foundation
 import OmniKitTraitBridge
 
 private final class OmniTraitChangeRegistration: NSObject, UITraitChangeRegistration {
+    func copy(with zone: NSZone? = nil) -> Any {
+        self
+    }
+}
+
+// The token is an opaque cancellation identity, not ownership of a callback.
+// Retaining it after unregistering or destroying the observed object must not
+// extend the owner-associated registration entry and its closure captures.
+private final class RegistrationEntry {
+    let token: OmniTraitChangeRegistration
     let traits: [UITrait]
     let handler: (AnyObject, UITraitCollection) -> Void
 
-    init(traits: [UITrait], handler: @escaping (AnyObject, UITraitCollection) -> Void) {
+    init(token: OmniTraitChangeRegistration, traits: [UITrait], handler: @escaping (AnyObject, UITraitCollection) -> Void) {
+        self.token = token
         self.traits = traits
         self.handler = handler
-    }
-
-    func copy(with zone: NSZone? = nil) -> Any {
-        self
     }
 }
 
 private var registrationsKey: UInt8 = 0
 
 private final class RegistrationList: NSObject {
-    var items: [OmniTraitChangeRegistration] = []
+    var items: [RegistrationEntry] = []
 }
 
 private func registrationList(for object: AnyObject) -> RegistrationList {
@@ -34,7 +41,7 @@ private func registrationList(for object: AnyObject) -> RegistrationList {
 private func unregister(_ registration: any UITraitChangeRegistration, on object: AnyObject) {
     guard let token = registration as? OmniTraitChangeRegistration,
           let list = objc_getAssociatedObject(object, &registrationsKey) as? RegistrationList else { return }
-    list.items.removeAll { $0 === token }
+    list.items.removeAll { $0.token === token }
 }
 
 private func equal<T: Equatable>(_ value: T, _ other: Any) -> Bool {
@@ -97,11 +104,12 @@ extension UIView {
         handler: @escaping (TraitEnvironment, UITraitCollection) -> Void
     ) -> any UITraitChangeRegistration {
         _ = installViewSwizzle
-        let token = OmniTraitChangeRegistration(traits: traits) { env, previous in
+        let token = OmniTraitChangeRegistration()
+        let entry = RegistrationEntry(token: token, traits: traits) { env, previous in
             guard let typed = env as? TraitEnvironment else { return }
             handler(typed, previous)
         }
-        registrationList(for: self).items.append(token)
+        registrationList(for: self).items.append(entry)
         return token
     }
 
@@ -119,11 +127,12 @@ extension UIViewController {
         handler: @escaping (TraitEnvironment, UITraitCollection) -> Void
     ) -> any UITraitChangeRegistration {
         _ = installControllerSwizzle
-        let token = OmniTraitChangeRegistration(traits: traits) { env, previous in
+        let token = OmniTraitChangeRegistration()
+        let entry = RegistrationEntry(token: token, traits: traits) { env, previous in
             guard let typed = env as? TraitEnvironment else { return }
             handler(typed, previous)
         }
-        registrationList(for: self).items.append(token)
+        registrationList(for: self).items.append(entry)
         return token
     }
 
@@ -140,11 +149,12 @@ extension UIWindowScene {
         _ traits: [UITrait],
         handler: @escaping (TraitEnvironment, UITraitCollection) -> Void
     ) -> any UITraitChangeRegistration {
-        let token = OmniTraitChangeRegistration(traits: traits) { env, previous in
+        let token = OmniTraitChangeRegistration()
+        let entry = RegistrationEntry(token: token, traits: traits) { env, previous in
             guard let typed = env as? TraitEnvironment else { return }
             handler(typed, previous)
         }
-        registrationList(for: self).items.append(token)
+        registrationList(for: self).items.append(entry)
         return token
     }
 

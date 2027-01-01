@@ -19,6 +19,10 @@ carry the real `5UIKit` module context. Its explicit manifest has 99 compatibili
   `UIWindowScene` plus `UIView.unregisterForTraitChanges(_:)`
   (`TraitRegistration.swift`), backed by associated storage and a one-time
   `traitCollectionDidChange:` forwarder installed only on first registration.
+  Opaque cancellation tokens carry only identity: unregistering or destroying
+  the observed object releases the list-owned closure even if its token is
+  retained separately. A closure that strongly captures its observer can
+  still create the usual reference cycle.
 - `UITextSelectionDisplayInteraction` (`TextSelectionDisplayInteraction.m`),
   `UITab` (`Tab.m`), `UIUpdateActionPhase` (`UpdateActionPhase.m`), and
   `UIUpdateLink` + `UIUpdateInfo` (`UpdateLink.m`, backed by `CADisplayLink`).
@@ -40,8 +44,10 @@ packages.
   `responds(to:)` for non-custom `UIBarButtonItem` / `UITabBarItem` views.
 - `UIWindowScene` has no `traitCollectionDidChange:` selector on iOS 16, so
   registrations on `UIWindowScene` are stored without automatic callbacks.
-- `traitCollectionDidChange:` dispatches registered handlers on trait changes
-  without per-trait diff filtering.
+- The existing `traitCollectionDidChange:` forwarder compares registered trait
+  values against the previous collection when they are `Equatable`, notifying
+  conservatively when comparison is unavailable. It is not native automatic
+  trait propagation.
 - A concrete `UIView.traitOverrides.layoutDirection` projects immediate
   content layout through the public iOS 16 `semanticContentAttribute` only
   when the caller's attribute was unspecified. It restores only a value the
@@ -142,7 +148,8 @@ an ordinary authorized iOS execution environment and the following markers:
 - `UIKIT_UPDATE_LINK_VISIBILITY_PASS` and `UIKIT_UPDATE_LINK_DEFAULT_PASS`
   for the update-link fixture (`UIKIT_UPDATE_DEFAULT_PASS` in the complete
   packaged client also checks the provider's default enabled property);
-- `UIKIT_LAYOUT_DIRECTION_PASS` for the RTL fixture or full packaged client.
+- `UIKIT_LAYOUT_DIRECTION_PASS` and `UIKIT_TRAIT_TOKEN_LIFETIME_PASS` for the
+  shared host-link fixture or full packaged client.
 
 The direct update-link fixture exercises dispatcher eligibility; verifying real
 visible-window display refresh in a packaged client requires an owned visible
