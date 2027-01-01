@@ -97,8 +97,30 @@ print_status() {
         ok=0
     fi
 
-    if [[ -d "$THEOS_DIR/sdks/iPhoneOS16.5.sdk" ]]; then
-        printf '  [ok] iPhoneOS16.5.sdk\n'
+    local sdk="$THEOS_DIR/sdks/iPhoneOS16.5.sdk"
+    if [[ -d "$sdk" ]]; then
+        # A partial directory can survive an interrupted setup. Check the
+        # actual interface inputs required by the SwiftUI witness and
+        # StaticArrays builds, without assuming the SDK's exact provenance.
+        local sdk_ok=1 relative
+        if ! [[ -f "$sdk/SDKSettings.plist" && -r "$sdk/SDKSettings.plist" && -s "$sdk/SDKSettings.plist" ]] &&
+           ! [[ -f "$sdk/SDKSettings.json" && -r "$sdk/SDKSettings.json" && -s "$sdk/SDKSettings.json" ]]; then
+            printf '  [missing] SDKSettings.plist or SDKSettings.json in %s\n' "$sdk"
+            sdk_ok=0
+        fi
+        for relative in \
+            usr/lib/swift/Swift.swiftmodule/arm64-apple-ios.swiftinterface \
+            System/Library/Frameworks/SwiftUI.framework/Modules/SwiftUI.swiftmodule/arm64-apple-ios.swiftinterface; do
+            if ! [[ -f "$sdk/$relative" && -r "$sdk/$relative" && -s "$sdk/$relative" ]]; then
+                printf '  [missing] readable nonempty SDK interface (%s/%s)\n' "$sdk" "$relative"
+                sdk_ok=0
+            fi
+        done
+        if ((sdk_ok == 1)); then
+            printf '  [ok] iPhoneOS16.5.sdk (required files present; not a compile test)\n'
+        else
+            ok=0
+        fi
     else
         printf '  [missing] iPhoneOS16.5.sdk (%s/sdks/iPhoneOS16.5.sdk)\n' "$THEOS_DIR"
         ok=0
@@ -107,12 +129,36 @@ print_status() {
     local swift_frontend="$THEOS_DIR/toolchain/linux/iphone/bin/swift-frontend"
     local swift_driver="$THEOS_DIR/toolchain/swift/bin/swiftc"
     if [[ -x "$swift_frontend" && -x "$swift_driver" ]]; then
-        local ver compat_env=""
+        local ver line driver_version="" compat_env=""
         [[ -d "$THEOS_DIR/compat" ]] && compat_env="$THEOS_DIR/compat${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-        if ver=$(LD_LIBRARY_PATH="${compat_env:-${LD_LIBRARY_PATH:-}}" "$swift_driver" --version 2>&1 | head -n 1); then
-            printf '  [ok] Swift 5.8 driver (%s)\n' "$ver"
+        if ver=$(LD_LIBRARY_PATH="${compat_env:-${LD_LIBRARY_PATH:-}}" "$swift_driver" --version 2>&1); then
+            while IFS= read -r line; do
+                if [[ "$line" =~ ^(Apple[[:space:]])?Swift[[:space:]]version[[:space:]]5\.8(\.[0-9]+)?([[:space:]]|$) ]]; then
+                    driver_version="$line"
+                    break
+                fi
+            done <<< "$ver"
+            if [[ -n "$driver_version" ]]; then
+                printf '  [ok] Swift 5.8 driver (%s)\n' "$driver_version"
+            else
+                printf '  [warn] expected Swift 5.8 driver: %s\n' "${ver%%$'\n'*}"
+                ok=0
+            fi
         else
             printf '  [warn] Swift driver exists but failed to run: %s\n' "$ver"
+            ok=0
+        fi
+        # Match the direct frontend constraint in build-static-arrays.sh.
+        # The host driver's version alone does not establish this.
+        if ver=$(LD_LIBRARY_PATH="${compat_env:-${LD_LIBRARY_PATH:-}}" "$swift_frontend" -version); then
+            if [[ "$ver" == "Swift version 5.8 (swift-5.8-RELEASE)"* ]]; then
+                printf '  [ok] Swift 5.8 release frontend (%s)\n' "${ver%%$'\n'*}"
+            else
+                printf '  [warn] expected Swift 5.8 release frontend: %s\n' "${ver%%$'\n'*}"
+                ok=0
+            fi
+        else
+            printf '  [warn] Swift frontend exists but failed to run: %s\n' "$ver"
             ok=0
         fi
     else
