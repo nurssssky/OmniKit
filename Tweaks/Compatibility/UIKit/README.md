@@ -80,8 +80,14 @@ packages.
   main queue; deactivation, empty or invalid geometry, and detachment clear
   stale display. A single plain highlight view can draw a continuous band,
   not disjoint or multiline highlights. Endpoint handle positions preserve
-  their supplied sizes but are only approximate. The adapter does not provide
-  system cursor/handle widgets, newer selection-view protocols or delegates,
+  their supplied sizes but are only approximate. The documented optional
+  `selectionContainerViewBelowText(for:)` delegate callback can choose the
+  parent for caller-supplied highlight, handles, and caret in the same view
+  hierarchy; geometry is converted into that parent. Nil keeps the existing
+  host fallback, and invalid containers, removal, or deactivation do not draw
+  stale selection UI. Managed views migrate only from their previous parent;
+  independent owner reparenting is preserved. The adapter does not provide
+  system cursor/handle widgets, newer selection-view protocol behavior,
   blinking, vertical writing, or selection gestures.
 - `tests/uikit/test-packaged-device.sh` verifies explicit linkage (65 bound
   symbols in `UIKitClient`) and runtime behavior on `iPad6,4`
@@ -143,8 +149,9 @@ layout-direction regression when run in an authorized environment. It does not
 exercise the separate direct-source fixtures. Their runtime acceptance requires
 an ordinary authorized iOS execution environment and the following markers:
 
-- `UIKIT_SELECTION_GEOMETRY_PASS` and `UIKIT_SELECTION_BAND_PASS` for the
-  selection fixture;
+- `UIKIT_SELECTION_GEOMETRY_PASS`, `UIKIT_SELECTION_BAND_PASS`,
+  `UIKIT_SELECTION_CONTAINER_PASS`, and `UIKIT_SELECTION_CONTAINER_LIFETIME_PASS`
+  for the selection fixture;
 - `UIKIT_UPDATE_LINK_VISIBILITY_PASS` and `UIKIT_UPDATE_LINK_DEFAULT_PASS`
   for the update-link fixture (`UIKIT_UPDATE_DEFAULT_PASS` in the complete
   packaged client also checks the provider's default enabled property);

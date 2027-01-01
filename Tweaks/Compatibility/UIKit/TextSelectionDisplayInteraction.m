@@ -2,6 +2,15 @@
 #include <math.h>
 
 @protocol UITextSelectionDisplayInteractionDelegate;
+@class UITextSelectionDisplayInteraction;
+
+// The iOS 17 SDK is not needed to call this documented optional public
+// delegate selector. Keep the typed call local; do not declare or export the
+// newer system protocol or selection-view ABI.
+@protocol OmniKitSelectionContainerProviding <NSObject>
+@optional
+- (nullable UIView *)selectionContainerViewBelowTextForSelectionDisplayInteraction:(UITextSelectionDisplayInteraction *)interaction;
+@end
 
 @interface UITextSelectionDisplayInteraction : NSObject <UIInteraction>
 @property (nonatomic, readwrite, assign, getter=isActivated) BOOL activated;
@@ -73,6 +82,18 @@ static void OmniSelectionDetach(UIView *view, UIView *host) {
     }
 }
 
+static void OmniSelectionDetachViews(UIView *cursor, UIView *highlight, NSArray<UIView *> *handles, UIView *container) {
+    OmniSelectionDetach(cursor, container);
+    OmniSelectionDetach(highlight, container);
+    for (UIView *handle in handles) {
+        OmniSelectionDetach(handle, container);
+    }
+}
+
+static BOOL OmniSelectionContainerInsideManagedView(UIView *container, UIView *view) {
+    return view && (container == view || [container isDescendantOfView:view]);
+}
+
 static BOOL OmniSelectionAttach(UIView *view, UIView *host) {
     if (!view || view == host || [host isDescendantOfView:view]) {
         return NO;
@@ -93,6 +114,9 @@ static BOOL OmniSelectionAttach(UIView *view, UIView *host) {
     __weak UIView *_view;
     __weak id<UITextInput> _textInput;
     __weak id<UITextSelectionDisplayInteractionDelegate> _delegate;
+    __weak UIView *_managedContainer;
+    BOOL _resolvingContainer;
+    NSUInteger _attachmentGeneration;
     BOOL _needsSelectionUpdate;
     NSUInteger _updateGeneration;
 }
@@ -117,11 +141,25 @@ static BOOL OmniSelectionAttach(UIView *view, UIView *host) {
     return self;
 }
 
+- (UIView *)currentManagedContainer {
+    return _managedContainer ?: _view;
+}
+
 - (void)hideManagedViews {
-    OmniSelectionHide(_cursorView, _view);
-    OmniSelectionHide(_highlightView, _view);
+    UIView *container = [self currentManagedContainer];
+    OmniSelectionHide(_cursorView, container);
+    OmniSelectionHide(_highlightView, container);
     for (UIView *handle in _handleViews) {
-        OmniSelectionHide(handle, _view);
+        OmniSelectionHide(handle, container);
+    }
+}
+
+- (void)dealloc {
+    // UIInteraction lifecycle is main-thread UI work. A delegated sibling
+    // container may outlive the interaction's host, so clean up only views
+    // that still belong to our recorded container.
+    if ([NSThread isMainThread]) {
+        OmniSelectionDetachViews(_cursorView, _highlightView, _handleViews, _managedContainer);
     }
 }
 
@@ -137,11 +175,8 @@ static BOOL OmniSelectionAttach(UIView *view, UIView *host) {
     if (_view && _view != view) {
         [self cancelPendingUpdate];
         [self hideManagedViews];
-        OmniSelectionDetach(_cursorView, _view);
-        OmniSelectionDetach(_highlightView, _view);
-        for (UIView *handle in _handleViews) {
-            OmniSelectionDetach(handle, _view);
-        }
+        OmniSelectionDetachViews(_cursorView, _highlightView, _handleViews, [self currentManagedContainer]);
+        _managedContainer = nil;
     }
 }
 
@@ -149,6 +184,7 @@ static BOOL OmniSelectionAttach(UIView *view, UIView *host) {
     if (![NSThread isMainThread]) {
         return;
     }
+    _attachmentGeneration++;
     _view = view;
     if (view) {
         [self setNeedsSelectionUpdate];
@@ -177,9 +213,9 @@ static BOOL OmniSelectionAttach(UIView *view, UIView *host) {
         return;
     }
     if (_cursorView != view) {
-        OmniSelectionDetach(_cursorView, _view);
+        OmniSelectionDetach(_cursorView, [self currentManagedContainer]);
         _cursorView = view;
-        OmniSelectionHide(view, _view);
+        OmniSelectionHide(view, [self currentManagedContainer]);
         [self setNeedsSelectionUpdate];
     }
 }
@@ -191,9 +227,9 @@ static BOOL OmniSelectionAttach(UIView *view, UIView *host) {
         return;
     }
     if (_highlightView != view) {
-        OmniSelectionDetach(_highlightView, _view);
+        OmniSelectionDetach(_highlightView, [self currentManagedContainer]);
         _highlightView = view;
-        OmniSelectionHide(view, _view);
+        OmniSelectionHide(view, [self currentManagedContainer]);
         [self setNeedsSelectionUpdate];
     }
 }
@@ -207,12 +243,12 @@ static BOOL OmniSelectionAttach(UIView *view, UIView *host) {
     }
     for (UIView *handle in _handleViews) {
         if (!views || [views indexOfObjectIdenticalTo:handle] == NSNotFound) {
-            OmniSelectionDetach(handle, _view);
+            OmniSelectionDetach(handle, [self currentManagedContainer]);
         }
     }
     _handleViews = [views copy] ?: @[];
     for (UIView *handle in _handleViews) {
-        OmniSelectionHide(handle, _view);
+        OmniSelectionHide(handle, [self currentManagedContainer]);
     }
     [self setNeedsSelectionUpdate];
 }
@@ -237,9 +273,65 @@ static BOOL OmniSelectionAttach(UIView *view, UIView *host) {
     });
 }
 
+- (nullable UIView *)resolveManagedContainerForHost:(UIView *)host input:(id<UITextInput>)input {
+    // Prevent recursive layout while the delegate chooses the parent or
+    // when a caller-supplied view is detached from our former container.
+    NSUInteger attachment = _attachmentGeneration;
+    _resolvingContainer = YES;
+    @try {
+        UIView *container = host;
+        id<OmniKitSelectionContainerProviding> delegate = (id)_delegate;
+        if ([delegate respondsToSelector:@selector(selectionContainerViewBelowTextForSelectionDisplayInteraction:)]) {
+            UIView *provided = [delegate selectionContainerViewBelowTextForSelectionDisplayInteraction:self];
+            // Do not attach stale views if the callback removed, moved, or
+            // deactivated the interaction.
+            if (_attachmentGeneration != attachment || _view != host || _textInput != input || !_activated) {
+                return nil;
+            }
+            if (provided) {
+                container = provided;
+            }
+        }
+        // Do not attach outside the owned hierarchy or create a subview cycle.
+        if (OmniSelectionRoot(container) != OmniSelectionRoot(host) ||
+            OmniSelectionContainerInsideManagedView(container, _cursorView) ||
+            OmniSelectionContainerInsideManagedView(container, _highlightView)) {
+            return nil;
+        }
+        for (UIView *handle in _handleViews) {
+            if (OmniSelectionContainerInsideManagedView(container, handle)) {
+                return nil;
+            }
+        }
+        UIView *oldContainer = _managedContainer;
+        if (oldContainer && oldContainer != container) {
+            // Move only views still parented by our previous container. A view
+            // independently reparented by its owner is not ours to steal.
+            OmniSelectionDetachViews(_cursorView, _highlightView, _handleViews, oldContainer);
+        }
+        if (_attachmentGeneration != attachment || _view != host || _textInput != input || !_activated) {
+            return nil;
+        }
+        _managedContainer = container;
+        return container;
+    } @finally {
+        _resolvingContainer = NO;
+    }
+}
+
 - (void)layoutManagedSubviews {
     if (![NSThread isMainThread]) {
         [self setNeedsSelectionUpdate];
+        return;
+    }
+    // A delegate may request layout from inside its container callback.
+    // The outer layout samples fresh selection state after it returns.
+    if (_resolvingContainer) {
+        // If a nested run loop consumed a queued request, the outer layout
+        // will sample its state. Do not leave a pending flag without work.
+        if (_needsSelectionUpdate) {
+            [self cancelPendingUpdate];
+        }
         return;
     }
     [self cancelPendingUpdate];
@@ -249,18 +341,23 @@ static BOOL OmniSelectionAttach(UIView *view, UIView *host) {
     if (!host || !_activated || !input) {
         return;
     }
+    UIView *container = [self resolveManagedContainerForHost:host input:input];
+    if (!container) {
+        return;
+    }
+
     UITextRange *range = input.selectedTextRange;
     if (!range) {
         return;
     }
     UIView *source = OmniSelectionCoordinateView(input);
-    if (!source || OmniSelectionRoot(source) != OmniSelectionRoot(host)) {
+    if (!source || OmniSelectionRoot(source) != OmniSelectionRoot(container)) {
         return;
     }
 
     if (range.isEmpty) {
-        CGRect caret = OmniSelectionConvert([input caretRectForPosition:range.start], source, host);
-        if (!CGRectIsNull(caret) && OmniSelectionAttach(_cursorView, host)) {
+        CGRect caret = OmniSelectionConvert([input caretRectForPosition:range.start], source, container);
+        if (!CGRectIsNull(caret) && OmniSelectionAttach(_cursorView, container)) {
             _cursorView.frame = caret;
             _cursorView.hidden = NO;
         }
@@ -273,7 +370,7 @@ static BOOL OmniSelectionAttach(UIView *view, UIView *host) {
     // bounding box. Ignore zero-area selection boundary rectangles.
     NSMutableArray<NSValue *> *bandRects = [NSMutableArray array];
     for (UITextSelectionRect *selection in [input selectionRectsForRange:range]) {
-        CGRect rect = OmniSelectionConvert(selection.rect, source, host);
+        CGRect rect = OmniSelectionConvert(selection.rect, source, container);
         if (!CGRectIsNull(rect)) {
             [bandRects addObject:[NSValue valueWithCGRect:rect]];
         }
@@ -301,7 +398,7 @@ static BOOL OmniSelectionAttach(UIView *view, UIView *host) {
         }
         highlight = CGRectUnion(highlight, rect);
     }
-    if (continuousBand && OmniSelectionRectUsable(highlight) && OmniSelectionAttach(_highlightView, host)) {
+    if (continuousBand && OmniSelectionRectUsable(highlight) && OmniSelectionAttach(_highlightView, container)) {
         _highlightView.frame = highlight;
         _highlightView.hidden = NO;
     }
@@ -311,8 +408,8 @@ static BOOL OmniSelectionAttach(UIView *view, UIView *host) {
     NSArray<UITextPosition *> *endpoints = @[range.start, range.end];
     for (NSUInteger i = 0; i < MIN(_handleViews.count, endpoints.count); i++) {
         UIView *handle = _handleViews[i];
-        CGRect caret = OmniSelectionConvert([input caretRectForPosition:endpoints[i]], source, host);
-        if (!CGRectIsNull(caret) && OmniSelectionRectUsable(handle.bounds) && OmniSelectionAttach(handle, host)) {
+        CGRect caret = OmniSelectionConvert([input caretRectForPosition:endpoints[i]], source, container);
+        if (!CGRectIsNull(caret) && OmniSelectionRectUsable(handle.bounds) && OmniSelectionAttach(handle, container)) {
             handle.center = CGPointMake(CGRectGetMidX(caret), CGRectGetMaxY(caret));
             handle.hidden = NO;
         }
