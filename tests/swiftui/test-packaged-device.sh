@@ -413,6 +413,7 @@ grep -Fxq 'SWIFTUI_TEXT_LAYOUTKEY_NATIVE_PASS anchor=reference layout=draw ancho
 grep -Fxq 'SWIFTUI_TEXT_BASELINE_PACKAGED_COMPLETE' <<< "$output"
 grep -Fxq 'SWIFTUI_TEXT_BASELINE_CLIENT_EXITED' <<< "$output"
 grep -Fxq 'SWIFTUI_TEXT_ANCHORS_PASS preference=2 siblings=distinct update=1,2 fallback=pixels' <<< "$output"
+grep -Fxq 'SWIFTUI_TEXT_DISPLAY_PADDING_ORACLE_PASS shift=1pt-rejected opacity=0.25-rejected cases=2 geometry=exact' <<< "$output"
 grep -Fxq 'SWIFTUI_TEXT_DISPLAY_PADDING_PUBLIC_PASS canvas=physical RTL=origin-stable LTR=origin-stable glyphs=stable reversed=checked rtl_text=stable' <<< "$output"
 grep -Fxq 'SWIFTUI_TEXT_DISPLAY_PADDING_PACKAGED_COMPLETE' <<< "$output"
 grep -Fxq 'SWIFTUI_TEXT_DISPLAY_PADDING_CLIENT_EXITED' <<< "$output"
