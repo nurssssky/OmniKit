@@ -364,6 +364,56 @@ def compare_common(previous, current):
     return len(before)
 
 
+def release_identity(report):
+    """Validate the relevant identity fields from an owned verifier report."""
+    require(isinstance(report, dict) and report.get('schema_version') == 1,
+            'unsupported release report schema')
+    profile = report.get('profile')
+    flags = report.get('optional_flags')
+    require(isinstance(flags, list) and all(isinstance(f, str) for f in flags)
+            and len(flags) == len(set(flags)), 'invalid release profile flags')
+    providers = report.get('providers')
+    require(isinstance(providers, dict) and set(providers) == profile_names(profile, flags),
+            'release profile does not match provider set')
+    version_value = report.get('package_version')
+    digest = report.get('package_sha256')
+    require(isinstance(version_value, str) and bool(re.fullmatch(r'(?:[0-9]+:)?[0-9][A-Za-z0-9.+:~_-]*', version_value))
+            and isinstance(digest, str) and bool(re.fullmatch(r'[a-f0-9]{64}', digest)),
+            'invalid release version or package digest')
+    validation = subprocess.run(['dpkg', '--validate-version', version_value],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=10)
+    require(validation.returncode == 0, 'invalid Debian release version')
+    return version_value, digest, (profile, tuple(sorted(flags)))
+
+
+def debian_compare(left, relation, right):
+    result = subprocess.run(['dpkg', '--compare-versions', left, relation, right],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=10)
+    require(result.returncode in (0, 1), 'cannot compare Debian release versions')
+    return result.returncode == 0
+
+
+def verify_release_version(previous, current):
+    """Check release identity separately from provider metadata comparison.
+
+    Same profile: next release must be strictly newer. A separately built
+    optional profile may sort lower or higher, but its version must be
+    Debian-distinct because both profiles share the package identifier.
+    """
+    old_version, old_digest, old_profile = release_identity(previous)
+    new_version, new_digest, new_profile = release_identity(current)
+    same_version = debian_compare(old_version, 'eq', new_version)
+    require(same_version or old_digest != new_digest,
+            'inconsistent release reports: one package digest has different versions')
+    require(not same_version or old_digest == new_digest,
+            'Debian version collision: different package bytes share one version')
+    if old_profile == new_profile:
+        require(debian_compare(old_version, 'lt', new_version),
+                'same-profile release version must be strictly newer')
+        return 'same-profile-newer'
+    require(not same_version, 'different package profiles must have distinct Debian versions')
+    return 'distinct-profile-versions'
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('package', type=Path)
@@ -373,7 +423,11 @@ def main():
     parser.add_argument('--sdk', default='16.5', help='expected link SDK (default: 16.5)')
     parser.add_argument('--output', type=Path, help='optional deterministic JSON report (new path only)')
     parser.add_argument('--compare-common', type=Path, help='compare prior same/subset profile JSON (ignore binary hashes/sizes)')
+    parser.add_argument('--release-check', action='store_true',
+                        help='add strict same-profile version advancement or distinct-profile version check')
     args = parser.parse_args()
+    if args.release_check and not args.compare_common:
+        parser.error('--release-check requires --compare-common')
     flags = [f for f in OPTIONAL if getattr(args, f)]
     try:
         if args.output is not None:
@@ -382,7 +436,10 @@ def main():
             require(not os.path.lexists(args.output), 'report output already exists; choose a new path')
         report = inspect_package(args.package, args.profile, flags, args.sdk)
         if args.compare_common:
-            report['common_providers_unchanged'] = compare_common(json.loads(args.compare_common.read_text()), report)
+            previous = json.loads(args.compare_common.read_text())
+            report['common_providers_unchanged'] = compare_common(previous, report)
+            if args.release_check:
+                report['release_version_check'] = verify_release_version(previous, report)
         if args.output is not None:
             # Exclusive create also handles a file or link introduced after
             # the preflight check, while the verifier was reading the package.
@@ -392,7 +449,8 @@ def main():
             except FileExistsError:
                 raise ValueError('report output already exists; choose a new path') from None
         print(f"PROVIDER_PACKAGE_PASS profile={args.profile} providers={len(report['providers'])} "
-              f"manifest_exact={sum(p['exports']['manifest_exact'] for p in report['providers'].values())}")
+              f"manifest_exact={sum(p['exports']['manifest_exact'] for p in report['providers'].values())}"
+              + (f" release={report['release_version_check']}" if args.release_check else ''))
     except (ValueError, OSError, subprocess.SubprocessError, tarfile.TarError, UnicodeError) as exc:
         # Subprocess diagnostics may contain local paths; don't spill them in reports.
         parser.exit(1, f'Provider verification failed: {exc if isinstance(exc, ValueError) else type(exc).__name__}\n')

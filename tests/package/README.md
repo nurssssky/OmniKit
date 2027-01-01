@@ -80,3 +80,27 @@ because valid code/address changes can change them. Intentional ABI/load graph
 changes require review, not a dropped comparison. These gates check static
 package facts only; they do not prove ABI layout, runtime binding, native
 behavior, compatibility with other apps, or successful launch.
+
+### Release version identity check (opt-in)
+
+Metadata compatibility alone is not release version safety: two independently
+built profiles share OmniKit's package identifier. Use the same verifier's
+`--release-check` with a prior generated `--compare-common` JSON report for
+release candidates. Debian's own `dpkg --validate-version` and
+`dpkg --compare-versions` determine version identity (equivalent text such as
+an explicit zero epoch still collides). The same profile must strictly increase
+its version; separate explicit profiles must use Debian-distinct versions
+regardless of their relative ordering. A reused version with different
+package SHA-256 is rejected; reports claiming one digest for different versions
+are also inconsistent. This does not change ordinary `--compare-common`,
+which still supports comparing metadata of same-version independent rebuilds.
+For example:
+
+```sh
+python3 tests/package/verify_providers.py next-default.deb --profile libraries --uikit \
+  --compare-common /tmp/omnikit-owned-baseline.json --release-check \
+  --output /tmp/omnikit-owned-next-release.json
+```
+
+This is a release-candidate identity check only, not a local device installed
+version check or an instruction to install either profile.

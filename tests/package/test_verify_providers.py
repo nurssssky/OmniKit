@@ -4,6 +4,7 @@ import io
 import json
 import os
 import struct
+import shutil
 import sys
 import tarfile
 import tempfile
@@ -13,7 +14,7 @@ from unittest import mock
 
 from verify_providers import (PREFIX, ROOTLESS_RPATHS, compare_common, export_facts,
                               extract_providers, main, parse_macho, parse_trie_exports,
-                              profile_names, provider_policy, verify_graph, verify_policy)
+                              profile_names, provider_policy, verify_graph, verify_policy, verify_release_version)
 
 
 def lc_string(kind, path, dylib=True):
@@ -283,6 +284,54 @@ class OutputPathTests(unittest.TestCase):
             self.invoke(package, output, mock.Mock(return_value=report))
             self.assertEqual(output.read_text(), json.dumps(report, indent=2, sort_keys=True) + '\n')
             self.assertEqual(package.read_bytes(), b'owned-package-bytes')
+
+
+@unittest.skipUnless(shutil.which('dpkg'), 'Debian version comparator not available')
+class ReleaseVersionTests(unittest.TestCase):
+    @staticmethod
+    def report(version_value, flags=('uikit',), digest='a' * 64):
+        return {'schema_version': 1, 'profile': 'libraries', 'optional_flags': list(flags),
+                'providers': {n: {} for n in profile_names('libraries', flags)},
+                'package_version': version_value, 'package_sha256': digest}
+
+    def test_strict_same_profile_version_advancement(self):
+        old = self.report('0.0.1-135+debug')
+        new = self.report('0.0.1-136+debug', digest='b' * 64)
+        self.assertEqual(verify_release_version(old, new), 'same-profile-newer')
+        with self.assertRaisesRegex(ValueError, 'strictly newer'):
+            verify_release_version(new, old)
+        with self.assertRaisesRegex(ValueError, 'strictly newer'):
+            verify_release_version(old, old)
+        with self.assertRaisesRegex(ValueError, 'inconsistent release reports'):
+            verify_release_version(old, self.report('0.0.1-136+debug'))
+
+    def test_distinct_optional_profile_can_sort_lower(self):
+        default = self.report('0.0.1-135+debug')
+        flags = ('uikit', 'core_extras', 'text_selection')
+        optional = self.report('0.0.1-135~textselection+debug', flags, 'b' * 64)
+        self.assertEqual(verify_release_version(default, optional), 'distinct-profile-versions')
+
+    def test_debian_equivalent_string_version_collision(self):
+        default = self.report('0.0.1-135+debug')
+        for flags in (('uikit',), ('uikit', 'core_extras', 'text_selection')):
+            colliding = self.report('0:0.0.1-135+debug', flags, 'b' * 64)
+            with self.subTest(flags=flags), self.assertRaisesRegex(ValueError, 'version collision'):
+                verify_release_version(default, colliding)
+        claimed_distinct = self.report('0:0.0.1-135+debug', ('uikit', 'core_extras', 'text_selection'))
+        with self.assertRaisesRegex(ValueError, 'distinct Debian versions'):
+            verify_release_version(default, claimed_distinct)
+
+    def test_malformed_report_and_invalid_version(self):
+        old = self.report('0.0.1-135+debug')
+        bad = self.report('1_bad', digest='b' * 64)
+        with self.assertRaisesRegex(ValueError, 'invalid Debian release version'):
+            verify_release_version(old, bad)
+        with self.assertRaisesRegex(ValueError, 'invalid release version'):
+            verify_release_version(old, self.report('--install', digest='b' * 64))
+        bad = self.report('0.0.1-136+debug', digest='b' * 64)
+        bad['optional_flags'] = ['uikit', 'uikit']
+        with self.assertRaisesRegex(ValueError, 'invalid release profile flags'):
+            verify_release_version(old, bad)
 
 
 if __name__ == '__main__':
