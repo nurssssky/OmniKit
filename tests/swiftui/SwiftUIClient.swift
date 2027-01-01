@@ -32,6 +32,12 @@ struct SwiftUIClient {
             return
         }
 
+        if CommandLine.arguments.dropFirst().first == "--scroll-position-edge" {
+            verifyScrollPositionEdgePublic()
+            print("SWIFTUI_SCROLL_EDGE_PACKAGED_COMPLETE")
+            return
+        }
+
         let leading = String(describing: ToolbarItemPlacement.topBarLeading)
         let navLeading = String(describing: ToolbarItemPlacement.navigationBarLeading)
         let trailing = String(describing: ToolbarItemPlacement.topBarTrailing)

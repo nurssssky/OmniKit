@@ -52,7 +52,7 @@ swiftc_bin="$THEOS/toolchain/linux/iphone/bin/swiftc"
     -emit-module-path "$work/LazyClientTypes.swiftmodule" \
     -emit-module-interface-path "$work/interfaces/LazyClientTypes.swiftinterface" \
     "$here/../../Tweaks/Compatibility/SwiftUI/LazyState.swift"
-compile_client 18.0 -Onone -I "$work/interfaces" -whole-module-optimization "$here/"{SwiftUIClient,NavigationItemHostedClient,SpringClient,ScrollClient,ScrollIDPositionClient,TransitionClient,EnvironmentClient,FeedbackClient,ColorClient,ContentClient,EffectClient,ShapeClient,SubviewClient,LazyStateClient,GestureClient,GestureDisposalPublicClient,AnimationClock,KeyframeClient,KeyframeInterruptionClient,TransactionClient,PhaseClient,ScrollTargetClient,ContainerClient,PresentationClient,MeshClient,ShaderClient,KeyPressClient,SearchClient,ControlStyleClient,TextRendererClient,TextBaselinePublicClient,InvalidatableContentClient}.swift -o "$work/SwiftUIClient.o"
+compile_client 18.0 -Onone -I "$work/interfaces" -whole-module-optimization "$here/"{SwiftUIClient,NavigationItemHostedClient,SpringClient,ScrollClient,ScrollIDPositionClient,ScrollPositionEdgePublicClient,TransitionClient,EnvironmentClient,FeedbackClient,ColorClient,ContentClient,EffectClient,ShapeClient,SubviewClient,LazyStateClient,GestureClient,GestureDisposalPublicClient,AnimationClock,KeyframeClient,KeyframeInterruptionClient,TransactionClient,PhaseClient,ScrollTargetClient,ContainerClient,PresentationClient,MeshClient,ShaderClient,KeyPressClient,SearchClient,ControlStyleClient,TextRendererClient,TextBaselinePublicClient,InvalidatableContentClient}.swift -o "$work/SwiftUIClient.o"
 "${LD64_LLD:-$(command -v ld64.lld || echo "$darwin_bundle/toolset/bin/orig/ld64.lld")}" -arch arm64 \
     -platform_version ios 16.0 16.5 -syslibroot "$legacy_sdk" \
     -L"$legacy_sdk/usr/lib/swift" -ignore_auto_link \
@@ -317,7 +317,7 @@ output=$(ssh "${ssh_opts[@]}" "$tablet" "sh -s '$remote'" <<'DEVICE'
 set -eu
 cd "$1"
 uname -m
-run="timeout 60 ./SwiftUIClient && echo SWIFTUI_CLIENT_EXITED && timeout 60 ./SwiftUIClient --keyframe-interruption && echo SWIFTUI_KEYFRAME_INTERRUPTION_CLIENT_EXITED && timeout 45 ./SwiftUIClient --text-display-padding && echo SWIFTUI_TEXT_DISPLAY_PADDING_CLIENT_EXITED && timeout 60 ./SwiftUIClient --navigation-item && echo SWIFTUI_NAVIGATION_ITEM_CLIENT_EXITED && timeout 45 ./SwiftUIClient --text-baseline && echo SWIFTUI_TEXT_BASELINE_CLIENT_EXITED && timeout 15 ./ModernProtocols && timeout 15 ./LayoutClient && timeout 15 ./test_runtime_functions && echo SWIFTUI_METADATA_COMPLETE"
+run="timeout 60 ./SwiftUIClient && echo SWIFTUI_CLIENT_EXITED && timeout 60 ./SwiftUIClient --keyframe-interruption && echo SWIFTUI_KEYFRAME_INTERRUPTION_CLIENT_EXITED && timeout 45 ./SwiftUIClient --text-display-padding && echo SWIFTUI_TEXT_DISPLAY_PADDING_CLIENT_EXITED && timeout 60 ./SwiftUIClient --navigation-item && echo SWIFTUI_NAVIGATION_ITEM_CLIENT_EXITED && timeout 45 ./SwiftUIClient --text-baseline && echo SWIFTUI_TEXT_BASELINE_CLIENT_EXITED && timeout 60 ./SwiftUIClient --scroll-position-edge && echo SWIFTUI_SCROLL_EDGE_CLIENT_EXITED && timeout 15 ./ModernProtocols && timeout 15 ./LayoutClient && timeout 15 ./test_runtime_functions && echo SWIFTUI_METADATA_COMPLETE"
 if [ "$(id -u)" = 0 ]; then
     chmod 755 "$1"
     exec /var/jb/usr/bin/su mobile -c "cd '$1' && $run"
@@ -343,6 +343,12 @@ grep -Fxq 'SWIFTUI_BATCH_F_PASS colorResolve=ok txKey=ok bindable=42 gestureRep=
 grep -Fxq 'SWIFTUI_SPRING_PASS analytic=ok vectorSteps=40 damping=under,critical,over animation=equal' <<< "$output"
 grep -Fxq 'SWIFTUI_CURVE_PASS inverse=19 derivative=19 endpoints=ok' <<< "$output"
 grep -Fxq 'SWIFTUI_SCROLL_VALUES_PASS typedID=ok copy=independent point=ok edges=ok visibleRect=clipped' <<< "$output"
+grep -Fxq 'SWIFTUI_SCROLL_EDGE_PERSISTENCE_PASS bottom=content,viewport,inset top=inset geometry_unchanged=diverged' <<< "$output"
+grep -Fxq 'SWIFTUI_SCROLL_EDGE_OWNERSHIP_PASS point=one_shot user=protected fresh_edge=resumed writes=0' <<< "$output"
+grep -Fxq 'SWIFTUI_SCROLL_EDGE_DIRECTION_PASS LTR=leading,trailing RTL=leading,trailing geometry=adjusted' <<< "$output"
+grep -Fxq 'SWIFTUI_SCROLL_EDGE_PUBLIC_PASS persistent=geometry concrete=one_shot owner=protected direction=adjusted' <<< "$output"
+grep -Fxq 'SWIFTUI_SCROLL_EDGE_PACKAGED_COMPLETE' <<< "$output"
+grep -Fxq 'SWIFTUI_SCROLL_EDGE_CLIENT_EXITED' <<< "$output"
 grep -Fxq 'SWIFTUI_SCROLL_HOST_PASS viewport=120x100 content=120x420 threshold=35/36 y=120 bottom=320 id=140 clamp=0' <<< "$output"
 grep -Fxq 'SWIFTUI_INITIAL_SCROLL_ID_PASS initial=120 update=200 nil=unchanged reattach=80 lazy=240 latest=160 nil_initial=0' <<< "$output"
 grep -Fxq 'SWIFTUI_ANCHOR_PASS siblings=independent bottom=200,280 center=100,140 shortInset=20' <<< "$output"
