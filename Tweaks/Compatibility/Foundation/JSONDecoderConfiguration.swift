@@ -1,19 +1,26 @@
 import Foundation
 
-private let decodingConfigurationKey = CodingUserInfoKey(
-    rawValue: "com.nurssssky.omnikit.jsonDecoder.decodingConfiguration"
-)!
+// A fresh plain JSONDecoder performs its synchronous decode on this thread.
+// Carry the separate configuration for that call without putting it into the
+// userInfo visible to configured values, nested Decodables, or strategies.
+private let configurationContextKey = "OmniKitFoundation.configuredDecode." + UUID().uuidString
+
+private final class ConfigurationContext<T> {
+    let value: T
+    init(_ value: T) { self.value = value }
+}
 
 private struct ConfiguredBox<T: DecodableWithConfiguration>: Decodable {
     let value: T
 
     init(from decoder: Decoder) throws {
-        guard let configuration = decoder.userInfo[decodingConfigurationKey] as? T.DecodingConfiguration else {
+        guard let context = Thread.current.threadDictionary[configurationContextKey]
+                as? ConfigurationContext<T.DecodingConfiguration> else {
             throw DecodingError.dataCorrupted(
                 .init(codingPath: decoder.codingPath, debugDescription: "Missing decoding configuration")
             )
         }
-        self.value = try T(from: decoder, configuration: configuration)
+        self.value = try T(from: decoder, configuration: context.value)
     }
 }
 
@@ -29,9 +36,20 @@ public extension JSONDecoder {
         copy.nonConformingFloatDecodingStrategy = nonConformingFloatDecodingStrategy
         copy.keyDecodingStrategy = keyDecodingStrategy
         copy.allowsJSON5 = allowsJSON5
-        var info = userInfo
-        info[decodingConfigurationKey] = configuration
-        copy.userInfo = info
+        copy.userInfo = userInfo
+
+        // The box preserves an optional nil as a real configuration. The
+        // stack also supports a nested call that uses a different value type.
+        let contexts = Thread.current.threadDictionary
+        let previous = contexts[configurationContextKey]
+        contexts[configurationContextKey] = ConfigurationContext(configuration)
+        defer {
+            if let previous {
+                contexts[configurationContextKey] = previous
+            } else {
+                contexts.removeObject(forKey: configurationContextKey)
+            }
+        }
         return try copy.decode(ConfiguredBox<T>.self, from: data).value
     }
 }
