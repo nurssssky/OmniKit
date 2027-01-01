@@ -68,6 +68,6 @@ public struct KeyPress: CustomDebugStringConvertible, @unchecked Sendable {
         if flags.contains(.numericPad) { modifiers.insert(.numericPad) }
         self.modifiers = modifiers
         self.phase = phase
-        characters = input.characters
+        characters = input.charactersIgnoringModifiers
     }
 }

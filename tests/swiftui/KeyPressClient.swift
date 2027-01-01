@@ -32,7 +32,7 @@ extension SwiftUIClient {
                 TextField("First", text: .constant("a")).frame(width: 50, height: 40)
                 TextField("Last", text: .constant("b")).frame(width: 50, height: 40)
                     .onKeyPress(a, phases: .all) { value in
-                        precondition(value.key == a && value.characters == "A")
+                        precondition(value.key == a && value.characters == "a")
                         precondition(value.modifiers == [.shift, .command])
                         phases.append(value.phase)
                         calls.append(revision)
@@ -40,7 +40,7 @@ extension SwiftUIClient {
                     }
                     .onKeyPress(.upArrow) { calls.append(10); return .handled }
                     .onKeyPress(keys: keys, phases: .up) { _ in calls.append(20); return .ignored }
-                    .onKeyPress(characters: .uppercaseLetters, phases: .down) { _ in calls.append(30); return .ignored }
+                    .onKeyPress(characters: .lowercaseLetters, phases: .down) { _ in calls.append(30); return .ignored }
                     .onKeyPress(phases: .up) { _ in calls.append(40); return .ignored }
                     .disabled(!enabled)
             }
