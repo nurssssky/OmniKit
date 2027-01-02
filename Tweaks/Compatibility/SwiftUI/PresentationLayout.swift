@@ -22,7 +22,16 @@ private struct PresentationLayout<Sizing: PresentationSizing>: Layout {
         defer { measurement.subview = nil }
         let context = PresentationSizingContext(available: proposal, previous: cache.placed)
         let requested = sizing.proposedSize(for: PresentationSizingRoot(measurement: measurement), context: context)
-        let intrinsic = child.sizeThatFits(requested)
+        // Constrain fixed dimensions before measuring the content. The
+        // final size is bounded by the host; measuring at an oversized width
+        // first would, for example, underestimate the ideal wrapped height
+        // when the content is subsequently placed at the narrower width.
+        func bounded(_ value: CGFloat?, _ limit: CGFloat?) -> CGFloat? {
+            guard let value, value.isFinite, let limit, limit.isFinite else { return value }
+            return max(0, min(value, limit))
+        }
+        let intrinsic = child.sizeThatFits(ProposedViewSize(width: bounded(requested.width, proposal.width),
+                                                           height: bounded(requested.height, proposal.height)))
         func dimension(_ value: CGFloat?, _ fallback: CGFloat, _ limit: CGFloat?) -> CGFloat {
             let desired = value.flatMap { $0.isFinite ? $0 : nil } ?? fallback
             return max(0, min(desired, limit ?? .infinity))
