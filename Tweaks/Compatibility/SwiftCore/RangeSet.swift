@@ -118,13 +118,44 @@ public struct RangeSet<Bound: Comparable> {
     public func isSubset(of other: RangeSet<Bound>) -> Bool {
         var otherIndex = 0
         let otherStorage = other._ranges._storage
+        let count = otherStorage.count
         for range in _ranges._storage {
-            while otherIndex < otherStorage.count && otherStorage[otherIndex].upperBound < range.upperBound {
-                otherIndex += 1
+            guard otherIndex < count else { return false }
+            if otherStorage[otherIndex].upperBound < range.upperBound {
+                // The next capable range may be adjacent (dense subsets)
+                // or thousands of ranges away (sparse subsets). Start by
+                // probing the next range, then gallop until the monotonic
+                // upper endpoints bracket the first possible container.
+                var low = otherIndex + 1
+                var high = count
+                var step = 1
+                while low < high {
+                    let probe = low + Swift.min(step, high - low) - 1
+                    if otherStorage[probe].upperBound < range.upperBound {
+                        low = probe + 1
+                        let remaining = high - low
+                        // Cap before doubling to avoid overflow.
+                        step = step > remaining / 2 ? remaining : step * 2
+                    } else {
+                        high = probe
+                        break
+                    }
+                }
+                while low < high {
+                    let mid = low + (high - low) / 2
+                    if otherStorage[mid].upperBound < range.upperBound {
+                        low = mid + 1
+                    } else {
+                        high = mid
+                    }
+                }
+                otherIndex = low
             }
-            guard otherIndex < otherStorage.count,
-                  otherStorage[otherIndex].lowerBound <= range.lowerBound,
-                  range.upperBound <= otherStorage[otherIndex].upperBound else {
+            // Its upper endpoint is already known to be large enough.
+            // If its lower endpoint is too late, no later range can contain
+            // this one. Keep the candidate for the next left range as well.
+            guard otherIndex < count,
+                  otherStorage[otherIndex].lowerBound <= range.lowerBound else {
                 return false
             }
         }

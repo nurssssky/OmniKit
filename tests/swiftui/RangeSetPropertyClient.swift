@@ -277,5 +277,68 @@ struct RangeSetPropertyClient {
         print("RANGESET_EDIT_COMPARISONS append-ordered count=\(appendCount) limit=\(8 * size)")
         if appendCount > 8 * size { comparisonFailures.append("append-ordered: \(appendCount) > \(8 * size)") }
         check(comparisonFailures.isEmpty, "single-interval edit comparison budget: \(comparisonFailures)")
+
+        // Bound comparisons only, excluding fixture construction. A tiny
+        // subset near the far end of a much larger normalized set should
+        // not scan every earlier range. Close neighbors must still behave
+        // as a linear merge, not a separate binary search for every range.
+        func subset(_ label: String, _ a: [Range<Int>], _ b: [Range<Int>],
+                    expected: Bool, limit: Int) {
+            func make(_ values: [Range<Int>]) -> OmniKitRangeSetTypes.RangeSet<Counted> {
+                OmniKitRangeSetTypes.RangeSet(values.map {
+                    Counted(value: $0.lowerBound)..<Counted(value: $0.upperBound)
+                })
+            }
+            let smaller = make(a), larger = make(b)
+            Counted.comparisons = 0
+            let result = smaller.isSubset(of: larger)
+            let count = Counted.comparisons
+            check(result == expected, label)
+            print("RANGESET_SUBSET_COMPARISONS \(label) count=\(count) limit=\(limit)")
+            if count > limit { comparisonFailures.append("\(label): \(count) > \(limit)") }
+        }
+        subset("tail-single", [left[size - 1]], left, expected: true, limit: 32)
+        subset("middle-contained", [holes[size / 2]], left, expected: true, limit: 32)
+        subset("after-tail", [upper..<(upper + 1)], left, expected: false, limit: 32)
+        subset("tail-gap", [touching[size - 2]], left, expected: false, limit: 32)
+        subset("spans-gap", [(left[size - 2].lowerBound + 1)..<upper], left, expected: false, limit: 32)
+        subset("sparse-jumps", [left[0], left[31], left[255], left[size / 2], left[size - 1]],
+               left, expected: true, limit: 128)
+        // Succeeding ranges can fit the same range in the other set; its
+        // index is reusable. Equal-size and interleaved dense inputs use
+        // the previous implementation's actual comparison limits.
+        subset("same-container", sorted, [0..<upper], expected: true, limit: 3 * size)
+        subset("dense-equal", left, left, expected: true, limit: 4 * size - 1)
+        subset("dense-contained", holes, left, expected: true, limit: 4 * size - 1)
+        subset("dense-alternate", stride(from: 0, to: size, by: 2).map { left[$0] }, left,
+               expected: true, limit: 5 * size / 2 - 2)
+        subset("empty", [], left, expected: true, limit: 0)
+        subset("empty-other", [left[0]], [], expected: false, limit: 0)
+        check(comparisonFailures.isEmpty, "isSubset comparison budget: \(comparisonFailures)")
+
+        // Exercise the exponential bracket and its final capped step on
+        // power-of-two and nearby non-power-of-two array sizes. A lookup
+        // for every exact range must succeed, and every intervening gap
+        // (including the gap past the final endpoint) must fail.
+        var subsetLookups = 0
+        var maxSubsetComparisons = 0
+        for count in [1, 2, 3, 127, 128, 129, 255, 256, 257, 1023, 1024, 1025, 2047, 2048] {
+            let containers = OmniKitRangeSetTypes.RangeSet(left.prefix(count).map {
+                Counted(value: $0.lowerBound)..<Counted(value: $0.upperBound)
+            })
+            for i in 0..<count {
+                for (range, expected) in [(left[i], true), (touching[i], false)] {
+                    let candidate = OmniKitRangeSetTypes.RangeSet(
+                        Counted(value: range.lowerBound)..<Counted(value: range.upperBound))
+                    Counted.comparisons = 0
+                    let result = candidate.isSubset(of: containers)
+                    maxSubsetComparisons = Swift.max(maxSubsetComparisons, Counted.comparisons)
+                    subsetLookups += 1
+                    check(result == expected, "subset bracket \(count) \(i) \(expected)")
+                }
+            }
+        }
+        check(maxSubsetComparisons <= 32, "subset logarithmic lookup maximum \(maxSubsetComparisons)")
+        print("RANGESET_SUBSET_BRACKETS_PASS lookups=\(subsetLookups) maxComparisons=\(maxSubsetComparisons)")
     }
 }
