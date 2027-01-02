@@ -19,6 +19,7 @@ SUITES = {
         "anchored-date", "discrete-neighbor", "json-configuration", "url-empty-scheme", "url-ports", "url-port-semantics",
     ),
     "swiftcore": ("string-validation",),
+    "uikit": ("trait-cancellation-linux",),
     "swiftui": (
         "animation-completion-lifetime", "animation-math", "animation-timing", "color-mix", "color-resolve", "container-margins-safearea", "content-unavailable-resource", "default-scroll-anchor-role", "gesture-scroll-space",
         "keyframe-linear-numerics", "keypress-characters", "keypress-sequence-batches", "keypress-sequence",

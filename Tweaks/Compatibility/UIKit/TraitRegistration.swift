@@ -41,7 +41,12 @@ private func registrationList(for object: AnyObject) -> RegistrationList {
 private func unregister(_ registration: any UITraitChangeRegistration, on object: AnyObject) {
     guard let token = registration as? OmniTraitChangeRegistration,
           let list = objc_getAssociatedObject(object, &registrationsKey) as? RegistrationList else { return }
-    list.items.removeAll { $0.token === token }
+    // Removing an entry may release user captures whose deinitializers
+    // register or unregister again. Keep the removed entry alive until the
+    // array mutation has ended and the new list is visible to that code.
+    guard let index = list.items.firstIndex(where: { $0.token === token }) else { return }
+    let removed = list.items.remove(at: index)
+    withExtendedLifetime(removed) {}
 }
 
 private func equal<T: Equatable>(_ value: T, _ other: Any) -> Bool {
