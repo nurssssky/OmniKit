@@ -12,13 +12,16 @@ public protocol PreferenceKey {}
 public protocol TextAttribute: Hashable {}
 final class TextRunAttributes: NSObject {
     static let key = NSAttributedString.Key("com.nurssssky.omnikit.runAttributes")
-    let values: [ObjectIdentifier: AnyHashable] = [:]
+    let values: [ObjectIdentifier: AnyHashable]
+    init(_ values: [ObjectIdentifier: AnyHashable]) { self.values = values }
 }
 struct CTRunStatus: OptionSet {
     let rawValue: Int
     static let rightToLeft = CTRunStatus(rawValue: 1)
 }
+typealias CGGlyph = UInt16
 struct TestGlyph {
+    var id: CGGlyph = 1
     let position: CGPoint
     let advance: CGFloat
     let stringIndex: Int
@@ -26,7 +29,9 @@ struct TestGlyph {
 final class CTRun {
     let glyphs: [TestGlyph]
     let status: CTRunStatus
-    init(_ glyphs: [TestGlyph], status: CTRunStatus = []) {
+    let attributes: NSDictionary
+    init(_ glyphs: [TestGlyph], status: CTRunStatus = [], attributes: NSDictionary = [:]) {
+        self.attributes = attributes
         self.glyphs = glyphs
         self.status = status
     }
@@ -41,6 +46,9 @@ private func glyphs(_ run: CTRun, _ range: CFRange) -> ArraySlice<TestGlyph> {
     precondition(range.length > 0 && range.location >= 0 && range.length <= run.glyphs.count - range.location)
     return run.glyphs[range.location..<(range.location + range.length)]
 }
+func CTRunGetGlyphs(_ run: CTRun, _ range: CFRange, _ target: UnsafeMutablePointer<CGGlyph>) {
+    for (i, glyph) in glyphs(run, range).enumerated() { target[i] = glyph.id }
+}
 func CTRunGetStringIndices(_ run: CTRun, _ range: CFRange, _ target: UnsafeMutablePointer<Int>) {
     for (i, glyph) in glyphs(run, range).enumerated() { target[i] = glyph.stringIndex }
 }
@@ -51,7 +59,7 @@ func CTRunGetAdvances(_ run: CTRun, _ range: CFRange, _ target: UnsafeMutablePoi
     for (i, glyph) in glyphs(run, range).enumerated() { target[i] = CGSize(width: glyph.advance, height: 0) }
 }
 func CTRunGetStatus(_ run: CTRun) -> CTRunStatus { run.status }
-func CTRunGetAttributes(_ run: CTRun) -> NSDictionary { [:] }
+func CTRunGetAttributes(_ run: CTRun) -> NSDictionary { run.attributes }
 func CTRunGetTypographicBounds(_ run: CTRun, _ range: CFRange, _ ascent: inout CGFloat,
                                _ descent: inout CGFloat, _ leading: inout CGFloat) -> Double {
     ascent = 10; descent = 3; leading = 0
@@ -145,10 +153,38 @@ struct TextLineEqualityHostTests {
         many[129] = .init(position: CGPoint(x: 129, y: 1), advance: 1, stringIndex: 129)
         check(manyLine != line(many, text: manyText), "last glyph in long run")
         check(line([]) == line([]), "empty runs")
+
+        // Identical source text and metrics don't determine the shaped glyphs.
+        // Compare a glyph past two complete comparison buffers.
+        many[129] = .init(id: 9, position: CGPoint(x: 129, y: 0), advance: 1, stringIndex: 129)
+        let changedGlyph = line(many, text: manyText)
+        check(manyLine[0].typographicBounds == changedGlyph[0].typographicBounds, "glyph metrics unchanged")
+        check(manyLine[0].characterIndices == changedGlyph[0].characterIndices, "glyph indices unchanged")
+        check(manyLine[0] != changedGlyph[0], "different glyph ID")
+        check(manyLine != changedGlyph, "different glyph propagates to line")
+
+        // Core Text can manufacture run dictionaries (e.g. substituted
+        // fonts). Compare dictionaries by value, not their addresses, and
+        // distinguish attributes read directly by a custom renderer.
+        struct Tag: TextAttribute { let value: Int }
+        func attributedLine(_ attributes: NSDictionary) -> Text.Layout.Line {
+            placed(start, runs: [CTRun(values, attributes: attributes)], width: 10)
+        }
+        let first = attributedLine(["font": "A"])
+        let same = attributedLine(["font": "A"])
+        let alternate = attributedLine(["font": "B"])
+        check(first == same, "independent equivalent attribute dictionaries")
+        check(first != alternate, "different resolved font")
+        let info = TextRunAttributes([ObjectIdentifier(Tag.self): AnyHashable(Tag(value: 7))])
+        let tagged = attributedLine([TextRunAttributes.key.rawValue: info])
+        let plain = attributedLine([:])
+        check(tagged[0][Tag.self] == Tag(value: 7) && plain[0][Tag.self] == nil, "custom attribute lookup oracle")
+        check(tagged[0] != plain[0], "different custom attributes")
+        check(tagged[0][0] != plain[0][0], "different custom attributes propagate to slice")
         if !failed.isEmpty {
             print("TEXT_LINE_EQUALITY_HOST_FAIL \(failed.joined(separator: ", "))")
             exit(1)
         }
-        print("TEXT_LINE_EQUALITY_HOST_PASS checks=\(checks) normalizedOrigins=equal direction=checked placement=checked empty=handled")
+        print("TEXT_LINE_EQUALITY_HOST_PASS checks=\(checks) normalizedOrigins=equal direction=checked placement=checked glyphs=checked attributes=checked empty=handled")
     }
 }

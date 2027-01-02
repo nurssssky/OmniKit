@@ -87,7 +87,11 @@ public extension Text {
             public static func == (lhs: Self, rhs: Self) -> Bool {
                 guard lhs.origin == rhs.origin, lhs.text.isEqual(to: rhs.text) else { return false }
                 if lhs.glyphs === rhs.glyphs && lhs.characterIndexOffset == rhs.characterIndexOffset { return true }
+                // Core Text can manufacture a run dictionary during font
+                // substitution. The renderer and custom-attribute subscript
+                // use that dictionary, not the source string's attributes.
                 guard lhs.endIndex == rhs.endIndex, lhs.layoutDirection == rhs.layoutDirection,
+                      (CTRunGetAttributes(lhs.glyphs) as NSDictionary).isEqual(CTRunGetAttributes(rhs.glyphs) as NSDictionary),
                       lhs.typographicBounds == rhs.typographicBounds, lhs.characterIndices == rhs.characterIndices else {
                     return false
                 }
@@ -111,7 +115,9 @@ public extension Text {
                     }
                     return true
                 }
-                return match(CGPoint.zero, CTRunGetPositions) && match(CGSize.zero, CTRunGetAdvances)
+                // Different glyphs can have the same indices and metrics.
+                return match(CGGlyph.zero, CTRunGetGlyphs)
+                    && match(CGPoint.zero, CTRunGetPositions) && match(CGSize.zero, CTRunGetAdvances)
             }
         }
 
