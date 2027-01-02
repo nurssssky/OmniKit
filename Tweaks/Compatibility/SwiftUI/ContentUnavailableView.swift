@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 
 private struct UnavailableLabelStyle: LabelStyle {
@@ -42,6 +43,33 @@ public extension ContentUnavailableView where
 
     init(_ title: LocalizedStringKey, image name: String, description: Text? = nil) {
         self.init(label: { SwiftUI.Label(title, image: name) }, description: { description })
+    }
+
+    // Resolve the complete resource through the iOS 16 Foundation API.
+    // Keep formatted argument attributes rather than treating the resource
+    // key as its title. The SDK's resource overloads emit into the client.
+    @_alwaysEmitIntoClient
+    @_disfavoredOverload
+    init(_ title: LocalizedStringResource, systemImage name: String, description: Text? = nil) {
+        self.init(label: {
+            SwiftUI.Label {
+                Text(AttributedString(localized: title))
+            } icon: {
+                Image(systemName: name)
+            }
+        }, description: { description })
+    }
+
+    @_alwaysEmitIntoClient
+    @_disfavoredOverload
+    init(_ title: LocalizedStringResource, image name: String, description: Text? = nil) {
+        self.init(label: {
+            SwiftUI.Label {
+                Text(AttributedString(localized: title))
+            } icon: {
+                Image(name)
+            }
+        }, description: { description })
     }
 
     @_disfavoredOverload
