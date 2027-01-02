@@ -66,6 +66,108 @@ struct KeyPressSequenceBatchAcceptanceTest {
         precondition(session.end([.c], handled: true, recognizing: true) == .ended)
         requireHeld([])
 
+        let checked = verifyTransitionTable()
         print("KEYPRESS_SEQUENCE_BATCH_PASS known_unknown=isolated release_all=ended cancel_all=cancelled ignored_all=failed reset=fresh")
+        print("KEYPRESS_SEQUENCE_TRANSITION_TABLE_PASS cases=\(checked)")
+    }
+
+    // An independent four-bit model exhausts every held/incoming subset.
+    // In particular, incoming batches can overlap the held set without
+    // being identical, and a cancellation can occur before recognition.
+    // Recognition is supplied by the caller; this is not a UIKit event or
+    // reentrant handler test.
+    private static func verifyTransitionTable() -> Int {
+        let members: [SessionMember] = [.a, .b, .c, .unrelated]
+        let allMasks = 0..<(1 << members.count)
+        var cases = 0
+
+        func membersFor(_ mask: Int) -> Set<SessionMember> {
+            Set(members.enumerated().compactMap { index, member in
+                mask & (1 << index) != 0 ? member : nil
+            })
+        }
+
+        func checkHeld(_ session: KeyPressSequence<SessionMember>, mask: Int, label: String) {
+            for (index, member) in members.enumerated() {
+                let expected = mask & (1 << index) != 0
+                precondition(session.contains(member) == expected, "\(label): held mask mismatch for \(member)")
+            }
+        }
+
+        for heldMask in allMasks {
+            var seed = KeyPressSequence<SessionMember>()
+            seed.begin(membersFor(heldMask))
+
+            // Reset is independent of the number of admitted keys. A stale
+            // release can no longer terminate or recognize a session.
+            var cleared = seed
+            cleared.reset()
+            checkHeld(cleared, mask: 0, label: "reset \(heldMask)")
+            precondition(cleared.end(membersFor(heldMask), handled: true, recognizing: true) == .unchanged)
+            checkHeld(cleared, mask: 0, label: "stale release after reset \(heldMask)")
+            cases += 1
+
+            for handled in [false, true] {
+                for recognizing in [false, true] {
+                    let expected: KeyPressTransition = !handled || heldMask == 0 ? .unchanged :
+                        (recognizing ? .changed : .began)
+                    precondition(seed.activity(handled: handled, recognizing: recognizing) == expected,
+                                 "activity \(heldMask), handled=\(handled), recognizing=\(recognizing)")
+                    checkHeld(seed, mask: heldMask, label: "activity \(heldMask)")
+                    cases += 1
+                }
+            }
+
+            for incomingMask in allMasks {
+                let incoming = membersFor(incomingMask)
+                let label = "held=\(heldMask), incoming=\(incomingMask)"
+
+                var begun = seed
+                begun.begin(incoming)
+                checkHeld(begun, mask: heldMask | incomingMask, label: "begin \(label)")
+                // Repeated or overlapping begin batches are idempotent.
+                begun.begin(incoming)
+                checkHeld(begun, mask: heldMask | incomingMask, label: "duplicate begin \(label)")
+                cases += 1
+
+                let remainingMask = heldMask & ~incomingMask
+                let removesHeld = heldMask != remainingMask
+                let finalRelease = removesHeld && remainingMask == 0
+                for recognizing in [false, true] {
+                    var cancelled = seed
+                    let expected: KeyPressTransition = finalRelease ?
+                        (recognizing ? .cancelled : .failed) : .unchanged
+                    precondition(cancelled.cancel(incoming, recognizing: recognizing) == expected,
+                                 "cancel \(label), recognizing=\(recognizing)")
+                    checkHeld(cancelled, mask: remainingMask, label: "cancel \(label)")
+                    precondition(cancelled.cancel(incoming, recognizing: recognizing) == .unchanged,
+                                 "duplicate cancel \(label)")
+                    checkHeld(cancelled, mask: remainingMask, label: "duplicate cancel \(label)")
+                    cases += 1
+
+                    for handled in [false, true] {
+                        var ended = seed
+                        let expected: KeyPressTransition
+                        switch (removesHeld, finalRelease, handled, recognizing) {
+                        case (false, _, _, _): expected = .unchanged
+                        case (true, true, false, false): expected = .failed
+                        case (true, true, _, _): expected = .ended
+                        case (true, false, true, false): expected = .began
+                        case (true, false, true, true): expected = .changed
+                        case (true, false, false, _): expected = .unchanged
+                        }
+                        precondition(ended.end(incoming, handled: handled, recognizing: recognizing) == expected,
+                                     "end \(label), handled=\(handled), recognizing=\(recognizing)")
+                        checkHeld(ended, mask: remainingMask, label: "end \(label)")
+                        precondition(ended.end(incoming, handled: true, recognizing: recognizing) == .unchanged,
+                                     "duplicate end \(label)")
+                        checkHeld(ended, mask: remainingMask, label: "duplicate end \(label)")
+                        cases += 1
+                    }
+                }
+                checkHeld(seed, mask: heldMask, label: "independent seed \(label)")
+            }
+        }
+        return cases
     }
 }
