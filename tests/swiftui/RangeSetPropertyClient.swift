@@ -206,6 +206,33 @@ struct RangeSetPropertyClient {
         difference("after-touching", left, [upper..<(upper + 1)], left, comparisonLimit: 8)
         check(comparisonFailures.isEmpty, "subtracting linear comparison budget: \(comparisonFailures)")
 
+        // Sparse source intervals against a large cut set should jump over
+        // irrelevant preceding cuts instead of repeating a linear prefix
+        // scan for every independent request. The dense fixtures above
+        // retain their linear budget; these count only new sparse searches.
+        let cutCount = 4096
+        let sparseCuts = (0..<cutCount).map { (4 * $0 + 1)..<(4 * $0 + 3) }
+        let tail = 4 * (cutCount - 1)
+        let middleCut = 4 * (cutCount / 2)
+        difference("sparse-tail-trim", [tail..<(tail + 4)], sparseCuts,
+                   [tail..<(tail + 1), (tail + 3)..<(tail + 4)], comparisonLimit: 64)
+        let gap = (middleCut + 3)..<(middleCut + 4)
+        difference("sparse-middle-gap", [gap], sparseCuts, [gap], comparisonLimit: 64)
+        let tailGap = (tail - 1)..<(tail + 1)
+        difference("sparse-tail-contact", [tailGap], sparseCuts, [tailGap], comparisonLimit: 64)
+        let starts = [0, 256, 1024, cutCount / 2, cutCount - 1].map { 4 * $0 }
+        difference("sparse-jumps", starts.map { $0..<($0 + 4) }, sparseCuts,
+                   starts.flatMap { [$0..<($0 + 1), ($0 + 3)..<($0 + 4)] }, comparisonLimit: 300)
+        // Brackets near powers of two and an incomplete final bracket
+        // exercise clipping the probe to the available cut count.
+        for count in [127, 128, 129, 2047, 2048, 2049] {
+            let prefix = Array(sparseCuts.prefix(count))
+            let x = 4 * (count - 1)
+            difference("sparse-bracket-\(count)", [x..<(x + 4)], prefix,
+                       [x..<(x + 1), (x + 3)..<(x + 4)], comparisonLimit: 64)
+        }
+        check(comparisonFailures.isEmpty, "subtracting sparse comparison budget: \(comparisonFailures)")
+
         // Count only construction, separately from building the input and
         // checking its value. This is a backport performance bound, not a
         // complexity promise made by the public initializer.

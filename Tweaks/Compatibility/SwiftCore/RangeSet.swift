@@ -95,7 +95,34 @@ public struct RangeSet<Bound: Comparable> {
             var start = range.lowerBound
             // Both lists are normalized. Never revisit an exhausted cut;
             // keep a cut that reaches past this range for the next one.
-            while j < cuts.count && cuts[j].upperBound <= start { j += 1 }
+            if j < cuts.count && cuts[j].upperBound <= start {
+                // A tiny source range may follow a long run of irrelevant
+                // cuts. Probe the next cut first (the dense case), then
+                // grow the probe distance geometrically until the first
+                // live upper endpoint is bracketed.
+                j += 1
+                var high = cuts.count
+                var step = 1
+                while j < high {
+                    let probe = j + Swift.min(step, high - j) - 1
+                    if cuts[probe].upperBound <= start {
+                        j = probe + 1
+                        let remaining = high - j
+                        step = step > remaining / 2 ? remaining : step * 2
+                    } else {
+                        high = probe
+                        break
+                    }
+                }
+                while j < high {
+                    let mid = j + (high - j) / 2
+                    if cuts[mid].upperBound <= start {
+                        j = mid + 1
+                    } else {
+                        high = mid
+                    }
+                }
+            }
             while j < cuts.count && cuts[j].lowerBound < range.upperBound {
                 let cut = cuts[j]
                 if start < cut.lowerBound {
