@@ -16,6 +16,11 @@ final class ScrollVisibilityDelivery {
     }
 
     func observe(_ visible: Bool, action: (Bool) -> Void) {
+        // Releasing captures may run user deinitializers that reenter
+        // delivery. Keep the cancelled callback alive until the new
+        // observation is committed and any current callback has run.
+        let cancelled = pendingAction
+        defer { withExtendedLifetime(cancelled) {} }
         generation &+= 1
         pendingAction = nil
         guard last != visible else { return }
@@ -27,7 +32,9 @@ final class ScrollVisibilityDelivery {
         if pendingAction != nil {
             // A repeated detach cannot enqueue another false, but if the
             // client's callback was replaced keep its most recent version.
+            let replaced = pendingAction
             pendingAction = action
+            withExtendedLifetime(replaced) {}
             return
         }
         guard last == true else {

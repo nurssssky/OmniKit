@@ -9,7 +9,11 @@ private final class FakeQueue {
         job()
     }
 }
-private final class CapturedOwner {}
+private final class CapturedOwner {
+    private let onRelease: () -> Void
+    init(_ onRelease: @escaping () -> Void = {}) { self.onRelease = onRelease }
+    deinit { onRelease() }
+}
 
 @main
 struct ScrollVisibilityDeliveryTest {
@@ -79,6 +83,61 @@ struct ScrollVisibilityDeliveryTest {
         precondition(departed == [true] && weakDeparture != nil)
         departureQueue.drainOne()
         precondition(departed == [true, false] && weakDeparture == nil)
-        print("SCROLL_VISIBILITY_DELIVERY_PASS visible=dedup invisible=once detach=async stale=cancelled latest=used released=delivered")
+        // Releasing a cancelled closure can run its capture's deinit.
+        // That deinit may initiate another detach; the old scheduled job
+        // must not consume the newly installed callback.
+        let reentrantQueue = FakeQueue()
+        let reentrant = ScrollVisibilityDelivery(schedule: reentrantQueue.enqueue)
+        var events: [String] = []
+        reentrant.observe(true) { events.append("saw \($0)") }
+        var owner: CapturedOwner? = CapturedOwner {
+            reentrant.detach { events.append("new \($0)") }
+        }
+        weak var weakOwner = owner
+        reentrant.detach { [owner] visible in
+            withExtendedLifetime(owner) { events.append("stale \(visible)") }
+        }
+        owner = nil
+        reentrant.observe(true) { events.append("duplicate \($0)") }
+        precondition(weakOwner == nil && reentrantQueue.jobs.count == 2,
+                     "reentrant detach must queue a new generation")
+        reentrantQueue.drainOne()
+        precondition(events == ["saw true"])
+        reentrantQueue.drainOne()
+        precondition(events == ["saw true", "new false"])
+
+        // Replacing a pending closure is also a release. If its owner's
+        // deinit observes the invisible view, that newest observation
+        // cancels both scheduled detach actions; it must not trap or recur.
+        reentrant.observe(true) { events.append("saw \($0)") }
+        owner = CapturedOwner {
+            reentrant.observe(false) { events.append("observed \($0)") }
+        }
+        weakOwner = owner
+        reentrant.detach { [owner] visible in
+            withExtendedLifetime(owner) { events.append("old \(visible)") }
+        }
+        owner = nil
+        reentrant.detach { events.append("replacement \($0)") }
+        precondition(weakOwner == nil)
+        reentrantQueue.drainOne()
+        precondition(events == ["saw true", "new false", "saw true", "observed false"])
+        // A cancelled capture can also report a newer visibility value.
+        // Do not finish the older observation after its callback's deinit.
+        reentrant.observe(true) { events.append("saw \($0)") }
+        owner = CapturedOwner {
+            reentrant.observe(false) { events.append("observed \($0)") }
+        }
+        weakOwner = owner
+        reentrant.detach { [owner] visible in
+            withExtendedLifetime(owner) { events.append("old \(visible)") }
+        }
+        owner = nil
+        reentrant.observe(true) { events.append("stale observation \($0)") }
+        precondition(weakOwner == nil)
+        reentrantQueue.drainOne()
+        precondition(events.suffix(2) == ["saw true", "observed false"],
+                     "newer observation during capture release must win")
+        print("SCROLL_VISIBILITY_DELIVERY_PASS visible=dedup invisible=once detach=async stale=cancelled latest=used released=delivered deinitReentry=preserved")
     }
 }
