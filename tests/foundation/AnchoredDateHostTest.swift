@@ -186,7 +186,7 @@ struct AnchoredDateHostTest {
         // The sparse year/second handoff in the upstream general algorithm
         // would jump nearly a year, skipping already-different outputs.
         // Unsupported field sets must retain their former behavior.
-        for fields: Set<Field> in [[.year, .second], [.hour, .second], [.month, .week],
+        for fields: Set<Field> in [[.year, .second], [.month, .week],
                                    [.year, .month, .week, .day, .hour, .minute, .second]] {
             let input = when(2020, 3, 1, using: utc)
             let style = AnchoredRelativeFormatStyle(anchor: when(2021, 3, 1, using: utc),
@@ -201,6 +201,47 @@ struct AnchoredDateHostTest {
             let style = AnchoredRelativeFormatStyle(anchor: noon, allowedFields: fields, calendar: utc)
             check(style.discreteInput(before: at(3600)) == adj(at(3569.5), down: true), "hour breaks into minutes")
             check(style.discreteInput(after: at(-3600)) == adj(at(-3569.5), down: false), "hour breaks into future minutes")
+        }
+        // Hours/seconds has a genuine 3,600-to-one handoff: with no
+        // minutes to promote, 3,599 s stays seconds; the first hour starts
+        // at 3,599.5 s. From there hours round at half-hour intervals.
+        // Check the *first representable changed Date* and its immediately
+        // adjacent unchanged neighbor in each direction, even across a
+        // non-hour DST offset change. The formatter spy observes real
+        // Calendar component selection, not localized strings.
+        var lordHowe = utc
+        lordHowe.timeZone = TimeZone(identifier: "Australia/Lord_Howe")!
+        for (target, cal, label): (Date, Calendar, String) in [
+            (noon.addingTimeInterval(0.125), utc, "UTC fractional anchor"),
+            (when(2021, 3, 14, 3, using: pacific), pacific, "US spring"),
+            (when(2021, 11, 7, 3, using: pacific), pacific, "US fall"),
+            (when(2021, 10, 3, 3, using: lordHowe), lordHowe, "30-minute spring"),
+            (when(2021, 4, 4, 3, using: lordHowe), lordHowe, "30-minute fall")
+        ] {
+            let style = AnchoredRelativeFormatStyle(anchor: target, allowedFields: [.hour, .second], calendar: cal)
+            for sign in [-1, 1] {
+                func offset(_ seconds: Double) -> Date { target.addingTimeInterval(Double(sign) * seconds) }
+                for (elapsed, nearTie, farTie, unit, value): (Double, Double, Double, String, Int) in [
+                    (1, 0.5, 1.5, "second", 1), (2500, 2499.5, 2500.5, "second", 2500),
+                    (3599, 3598.5, 3599.5, "second", 3599), (3600, 3599.5, 5399.5, "hour", 1),
+                    (5399, 3599.5, 5399.5, "hour", 1), (5400, 5399.5, 8999.5, "hour", 2),
+                    (9000, 8999.5, 12599.5, "hour", 3)
+                ] {
+                    let input = offset(elapsed)
+                    let expected = "\(unit):\(-sign * value)"
+                    let near = adj(offset(nearTie), down: sign > 0)
+                    let far = offset(farTie)
+                    let before = sign > 0 ? near : far, after = sign > 0 ? far : near
+                    let details = "\(label) \(sign)×\(elapsed)"
+                    check(style.format(input) == expected, "hour/second value " + details)
+                    check(style.discreteInput(before: input) == before, "hour/second prior boundary " + details)
+                    check(style.discreteInput(after: input) == after, "hour/second next boundary " + details)
+                    check(style.format(before) != expected && style.format(adj(before, down: false)) == expected,
+                          "hour/second prior neighbors " + details)
+                    check(style.format(after) != expected && style.format(adj(after, down: true)) == expected,
+                          "hour/second next neighbors " + details)
+                }
+            }
         }
         // Fixed civil boundaries for the singleton year, month and week.
         var monday = utc

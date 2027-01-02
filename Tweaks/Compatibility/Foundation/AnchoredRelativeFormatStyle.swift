@@ -158,8 +158,7 @@ public struct AnchoredRelativeFormatStyle: DiscreteFormatStyle, Codable, Hashabl
         // a conversion ratio (e.g. seconds in a year reports only 60).
         // Keep the former one-second fallback outside proven field sets.
         let supported = allowedFields.count == 1
-            || allowedFields == [.hour, .minute] || allowedFields == [.minute, .second]
-            || allowedFields == [.hour, .minute, .second]
+            || allowedFields.isSubset(of: [.hour, .minute, .second])
         guard supported else { return input.addingTimeInterval(movingDown ? -1 : 1) }
 
         let towardZero = movingDown ? input > anchor : input < anchor
@@ -174,7 +173,14 @@ public struct AnchoredRelativeFormatStyle: DiscreteFormatStyle, Codable, Hashabl
         let unit = fields[index].1
         let alignedUnit = unit != .hour && unit != .minute && unit != .second
         var largest = current
-        if index != currentIndex,
+        if current.component == .hour && unit == .second {
+            // With minutes excluded, the last seconds label before +/-1h
+            // is 3,599, not 59. Calendar.range(of: .second, in: .hour)
+            // describes second-of-minute values (0..<60), not the elapsed
+            // seconds in an hour. Foundation's subday hours are 3,600s,
+            // including across offset transitions.
+            largest = (.second, current.value * 3600)
+        } else if index != currentIndex,
            let range = calendar.range(of: unit, in: current.component, for: anchor),
            let edge = calendar.date(byAdding: current.component, value: movingDown ? 1 : -1, to: anchor) {
             let maximum = range.count + 1
