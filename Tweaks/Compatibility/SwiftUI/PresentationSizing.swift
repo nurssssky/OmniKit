@@ -33,7 +33,10 @@ public struct AutomaticPresentationSizing: PresentationSizing, Sendable {
 
 public struct FittedPresentationSizing: PresentationSizing, Sendable {
     public func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext) -> ProposedViewSize {
-        ProposedViewSize(root.sizeThatFits(.unspecified))
+        // The layout asks its content for the ideal size. Keep both axes
+        // unspecified here so a later sticky/fitted modifier can constrain
+        // one axis without freezing the pre-measured size of the other.
+        .unspecified
     }
 }
 

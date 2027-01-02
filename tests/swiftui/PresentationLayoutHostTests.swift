@@ -111,6 +111,28 @@ struct PresentationLayoutHostTests {
         exercise(ideal, offered: .unspecified,
                  expected: CGSize(width: 800, height: 20),
                  measurements: [.unspecified], label: "both ideal axes")
+        exercise(FittedPresentationSizing.fitted, offered: .unspecified,
+                 expected: CGSize(width: 800, height: 20),
+                 measurements: [.unspecified], label: "plain fitted measures once")
+
+        // A horizontally sticky fitted layout must remeasure the other
+        // dimension at its retained width rather than freeze the ideal
+        // height measured at a narrower intrinsic width.
+        var wrappingMeasurements: [ProposedViewSize] = []
+        let wrapping = [LayoutSubview(measure: { proposal in
+            wrappingMeasurements.append(proposal)
+            let width = proposal.width ?? 340
+            return CGSize(width: width, height: proposal.height ?? ceil(800 / width) * 20)
+        }, position: { _, _ in })]
+        let fittedSticky = PresentationLayout(sizing: FittedPresentationSizing.fitted.sticky(horizontal: true))
+        var fittedCache = fittedSticky.makeCache(subviews: wrapping)
+        fittedSticky.placeSubviews(in: CGRect(x: 0, y: 0, width: 500, height: 80),
+                                   proposal: .unspecified, subviews: wrapping, cache: &fittedCache)
+        let fittedSize = fittedSticky.sizeThatFits(proposal: .init(width: 800, height: 600),
+                                                  subviews: wrapping, cache: &fittedCache)
+        check(fittedSize == CGSize(width: 500, height: 40), "fitted horizontal sticky wrapping height")
+        check(wrappingMeasurements == [.unspecified, .init(width: 500, height: nil)],
+              "fitted horizontal sticky measures height at retained width")
 
         let stickyLayout = PresentationLayout(sizing: FixedProposal(proposal: .init(width: 100, height: nil))
             .sticky(horizontal: true))
