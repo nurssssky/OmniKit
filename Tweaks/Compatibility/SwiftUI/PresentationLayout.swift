@@ -30,8 +30,24 @@ private struct PresentationLayout<Sizing: PresentationSizing>: Layout {
             guard let value, value.isFinite, let limit, limit.isFinite else { return value }
             return max(0, min(value, limit))
         }
-        let intrinsic = child.sizeThatFits(ProposedViewSize(width: bounded(requested.width, proposal.width),
-                                                           height: bounded(requested.height, proposal.height)))
+        let initial = ProposedViewSize(width: bounded(requested.width, proposal.width),
+                                       height: bounded(requested.height, proposal.height))
+        var intrinsic = child.sizeThatFits(initial)
+        // When both axes are ideal, clipping the result of the first probe
+        // would place content at dimensions it was never measured at. Offer
+        // only the overflowing axes, so the child can wrap or preserve its
+        // aspect ratio without expanding into otherwise unused space.
+        if initial.width == nil && initial.height == nil {
+            func constraint(_ ideal: CGFloat, _ limit: CGFloat?) -> CGFloat? {
+                guard let limit, limit.isFinite, ideal.isFinite, ideal > limit else { return nil }
+                return max(0, limit)
+            }
+            let width = constraint(intrinsic.width, proposal.width)
+            let height = constraint(intrinsic.height, proposal.height)
+            if width != nil || height != nil {
+                intrinsic = child.sizeThatFits(ProposedViewSize(width: width, height: height))
+            }
+        }
         func dimension(_ value: CGFloat?, _ fallback: CGFloat, _ limit: CGFloat?) -> CGFloat {
             let desired = value.flatMap { $0.isFinite ? $0 : nil } ?? fallback
             return max(0, min(desired, limit ?? .infinity))

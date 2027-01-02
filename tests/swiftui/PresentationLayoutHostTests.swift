@@ -115,6 +115,41 @@ struct PresentationLayoutHostTests {
                  expected: CGSize(width: 800, height: 20),
                  measurements: [.unspecified], label: "plain fitted measures once")
 
+        // A fitted child can overflow an initially unspecified axis. Merely
+        // clipping its ideal rectangle would keep the height of a one-line
+        // layout even though placement must wrap at the host width.
+        let fitted = FittedPresentationSizing.fitted
+        exercise(fitted, offered: .init(width: 300, height: nil),
+                 expected: CGSize(width: 300, height: 60),
+                 measurements: [.unspecified, .init(width: 300, height: nil)],
+                 label: "fit wraps to constrained width")
+        exercise(fitted, offered: .init(width: nil, height: 10),
+                 expected: CGSize(width: 1600, height: 10),
+                 measurements: [.unspecified, .init(width: nil, height: 10)],
+                 label: "fit wraps to constrained height")
+        exercise(fitted, offered: .init(width: 300, height: 50),
+                 expected: CGSize(width: 300, height: 50),
+                 measurements: [.unspecified, .init(width: 300, height: nil)],
+                 label: "wrapped height still bounded by host")
+        exercise(fitted, offered: .init(width: 800, height: 200),
+                 expected: CGSize(width: 800, height: 20), measurements: [.unspecified],
+                 label: "fitting ideal size measures only once")
+
+        // A 2:1 aspect-fit child can return a smaller height when both
+        // natural dimensions exceed the host. Do not force both host limits.
+        var imageProposals: [ProposedViewSize] = []
+        let image = [LayoutSubview(measure: { p in
+            imageProposals.append(p)
+            let scale = min(1, min((p.width ?? 800) / 800, (p.height ?? 400) / 400))
+            return CGSize(width: 800 * scale, height: 400 * scale)
+        }, position: { _, _ in })]
+        let imageLayout = PresentationLayout(sizing: fitted)
+        var imageCache = imageLayout.makeCache(subviews: image)
+        let imageHost = ProposedViewSize(width: 300, height: 300)
+        check(imageLayout.sizeThatFits(proposal: imageHost, subviews: image, cache: &imageCache)
+              == CGSize(width: 300, height: 150), "aspect-fit reports the child's constrained size")
+        check(imageProposals == [.unspecified, imageHost], "both oversized axes remeasured together")
+
         // A horizontally sticky fitted layout must remeasure the other
         // dimension at its retained width rather than freeze the ideal
         // height measured at a narrower intrinsic width.
