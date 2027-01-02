@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Numerics for the production pure geometry code, no UIKit or device.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+repo=$(realpath "${1:-$here/../..}")
+src="$repo/Tweaks/Compatibility/SwiftUI"
+compiler=${OMNIKIT_HOST_SWIFTC:-${SWIFTC:-swiftc}}
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+build() { "$compiler" -use-ld=bfd -module-cache-path "$work/cache" "$@"; }
+build -module-name SwiftUI -parse-as-library -emit-module -emit-library \
+    -emit-module-path "$work/SwiftUI.swiftmodule" "$here/ViewAlignedAxisHostStandins.swift" -o "$work/libSwiftUI.so"
+build -parse-as-library -O -I "$work" -L "$work" -lSwiftUI -Xlinker -rpath -Xlinker "$work" \
+    "$src/ScrollTargetBehavior.swift" "$src/PagingScrollTargetBehavior.swift" "$src/ViewAlignedScrollTargetBehavior.swift" \
+    "$here/ScrollTargetNumericsHostTest.swift" -o "$work/client"
+"$work/client"

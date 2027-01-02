@@ -75,7 +75,33 @@ public struct ViewAlignedScrollTargetBehavior: ScrollTargetBehavior {
     private func snapped(_ proposed: CGFloat, from original: CGFloat, origins: [CGFloat], limit: Int?) -> CGFloat {
         let positions = Set(origins.filter(\.isFinite)).sorted()
         func closest(to point: CGFloat) -> Int? {
-            positions.indices.min { abs(positions[$0] - point) < abs(positions[$1] - point) }
+            guard !positions.isEmpty, point.isFinite else { return nil }
+            // Outside the sorted positions, the end position is nearest
+            // regardless of the scale (individual differences could
+            // overflow or round to identical values). Within the bounds,
+            // binary-search the two adjacent candidates before comparing.
+            var low = 0
+            var high = positions.count
+            while low < high {
+                let mid = low + (high - low) / 2
+                if positions[mid] < point { low = mid + 1 }
+                else { high = mid }
+            }
+            if low == 0 { return 0 }
+            if low == positions.count { return low - 1 }
+            let left = positions[low - 1]
+            let right = positions[low]
+            let leftDistance = point - left
+            let rightDistance = right - point
+            if leftDistance < rightDistance { return low - 1 }
+            if rightDistance < leftDistance { return low }
+
+            // Preserve a lower-position midpoint tie while avoiding a
+            // false tie from rounded equal distances at large scales.
+            let midpoint = left < 0 && right > 0
+                ? (left + right) / 2
+                : left + (right - left) / 2
+            return point > midpoint ? low : low - 1
         }
         guard let index = closest(to: proposed) else { return proposed }
         guard let limit, let start = closest(to: original) else { return positions[index] }

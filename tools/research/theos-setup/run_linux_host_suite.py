@@ -26,7 +26,7 @@ SUITES = {
         "keyframe-linear-numerics", "keypress-characters", "keypress-sequence-batches", "keypress-sequence",
         "mesh-api", "mesh-projection", "mesh-rasterizer", "navigation-item-binding", "phase-playback",
         "presentation-layout", "presentation-proposal", "presentation-size-ownership", "scroll-geometry-values", "scroll-initial-delivery",
-        "scroll-phase-idle", "scroll-phase-values", "scroll-position-edge", "scroll-target-container", "scroll-target-factories",
+        "scroll-phase-idle", "scroll-phase-values", "scroll-position-edge", "scroll-target-container", "scroll-target-factories", "scroll-target-numerics",
         "scroll-transition-curve", "scroll-visibility", "shape-operations", "spring-presets", "symbols-replacement", "text-display-padding", "text-drawing-options-link", "text-layout-values",
         "text-line-equality", "text-renderer-defaults", "text-truncation", "textselection", "value-transaction-reentry", "view-aligned-axis",
     ),
