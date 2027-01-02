@@ -31,9 +31,9 @@ public struct UnitCurve: Hashable, Sendable {
 
     public func velocity(at progress: Double) -> Double {
         if p1x == p1y && p2x == p2y { return 1 }
-        let t = solveParameter(forX: min(1, max(0, progress)))
-        let dx = sampleDerivativeX(at: t)
-        let dy = inverse.sampleDerivativeX(at: t)
+        let (t, u) = parameters(forX: min(1, max(0, progress)))
+        let dx = sampleDerivativeX(at: t, complement: u)
+        let dy = inverse.sampleDerivativeX(at: t, complement: u)
         if dx != 0 || dy != 0 { return dy / dx }
         // Coincident control and end points have zero parametric speed.
         // The next distinct control point still determines the tangent.
@@ -47,8 +47,8 @@ public struct UnitCurve: Hashable, Sendable {
         if progress >= 1.0 { return 1.0 }
         if p1x == p1y && p2x == p2y { return progress }
 
-        let t = solveParameter(forX: progress)
-        return sampleY(at: t)
+        let (t, u) = parameters(forX: progress)
+        return sampleY(at: t, complement: u)
     }
 
     private func sampleX(at t: Double) -> Double {
@@ -56,8 +56,7 @@ public struct UnitCurve: Hashable, Sendable {
         return 3.0 * u * u * t * p1x + 3.0 * u * t * t * p2x + t * t * t
     }
 
-    private func sampleDerivativeX(at t: Double) -> Double {
-        let u = 1.0 - t
+    private func sampleDerivativeX(at t: Double, complement u: Double) -> Double {
         if p1x > p2x {
             // Equivalent nonnegative terms for valid unit controls. In
             // particular x controls (1, 0) give 3*(1−2t)² without
@@ -69,26 +68,48 @@ public struct UnitCurve: Hashable, Sendable {
         return 3 * (p1x * u * u + 2 * (p2x - p1x) * u * t + (1 - p2x) * t * t)
     }
 
-    private func sampleY(at t: Double) -> Double {
-        let u = 1.0 - t
+    private func sampleY(at t: Double, complement u: Double) -> Double {
         return 3.0 * u * u * t * p1y + 3.0 * u * t * t * p2y + t * t * t
     }
 
-    private func solveParameter(forX x: Double) -> Double {
+    private func parameters(forX x: Double) -> (t: Double, u: Double) {
+        // Keep the solution in the coordinate system in which it was
+        // found. Near the end, 1−u can round to 1 even though u is nonzero
+        // and essential for the endpoint tangent.
+        // Near a flat middle, reflecting (e.g. 1−2⁻⁵⁴) can round
+        // away a control offset. Use the original controls on both sides.
+        let centered = p1x > p2x && x >= 0.25 && x <= 0.75
+        if x > 0.5 && !centered {
+            let reflected = UnitCurve(p1x: 1 - p2x, p1y: 1 - p2y,
+                                      p2x: 1 - p1x, p2y: 1 - p1y)
+            let u = reflected.solveParameter(forX: 1 - x)
+            return (1 - u, u)
+        }
+        let t = solveParameter(forX: x, centered: centered)
+        return (t, 1 - t)
+    }
+
+    private func solveParameter(forX x: Double, centered: Bool = false) -> Double {
         if x <= 0 { return 0 }
-        if x >= 1 { return 1 }
         guard x.isFinite else { return .nan }
 
         // Two valid degeneracies have simple exact inverses.
         if p1x == 0 && p2x == 0 { return cbrt(x) }
-        if p1x == 1 && p2x == 0 { return 0.5 + cbrt((x - 0.5) / 4) }
+        if p1x == 1 && p2x == 0 {
+            // With q = 2t−1, q³ = 2x−1. The direct (1+q)/2 loses
+            // small t to cancellation; factor 1+q³ instead.
+            let q = cbrt(2 * x - 1)
+            return x / (1 - q + q * q)
+        }
 
-        // Solve the reflected polynomial on the left half to avoid
-        // evaluating x(t) almost equal to 1 and losing the small difference.
-        if x > 0.5 {
-            let reflected = UnitCurve(p1x: 1 - p2x, p1y: 1 - p2y,
-                                      p2x: 1 - p1x, p2y: 1 - p1y)
-            return 1 - reflected.solveParameter(forX: 1 - x)
+        func residual(at t: Double) -> Double {
+            guard centered else { return sampleX(at: t) - x }
+            // Separate the polynomial with controls (1,0) from their
+            // offsets. Evaluating x(t) first rounds it to 0.5 throughout
+            // a neighborhood when the derivative is almost zero.
+            let u = 1 - t, d = t - 0.5
+            let correction = 3 * u * t * ((p1x - 1) * u + p2x * t)
+            return ((0.5 - x) + 4 * d * d * d) + correction
         }
 
         // An absolute error in x is not an error in the curve parameter
@@ -99,10 +120,10 @@ public struct UnitCurve: Hashable, Sendable {
         var hi = 1.0
         var t = x
         for _ in 0..<8 {
-            let error = sampleX(at: t) - x
+            let error = residual(at: t)
             if error == 0 { return t }
             if error < 0 { lo = t } else { hi = t }
-            let derivative = sampleDerivativeX(at: t)
+            let derivative = sampleDerivativeX(at: t, complement: 1 - t)
             guard derivative > 0 else { break }
             let next = t - error / derivative
             // Assess convergence in parameter space, at local
@@ -118,9 +139,9 @@ public struct UnitCurve: Hashable, Sendable {
         for _ in 0..<1075 {
             let midpoint = lo + (hi - lo) * 0.5
             if midpoint == lo || midpoint == hi { return midpoint }
-            let current = sampleX(at: midpoint)
-            if current == x { return midpoint }
-            if current < x { lo = midpoint } else { hi = midpoint }
+            let error = residual(at: midpoint)
+            if error == 0 { return midpoint }
+            if error < 0 { lo = midpoint } else { hi = midpoint }
         }
         return lo + (hi - lo) * 0.5
     }

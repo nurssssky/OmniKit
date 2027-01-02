@@ -50,6 +50,44 @@ struct UnitCurveNumericsTest {
             check(flatMiddle.velocity(at: x), slope, "middle slope x=\(x)", relative: 5e-5)
         }
 
+        // A flat-middle cubic is well conditioned near the left end:
+        // x(t)=3t−6t²+4t³, so the representable y=t must not vanish.
+        for t in [1e-280, 1e-30, 1e-17, 1e-14, 1e-10] {
+            let x = t * (3 + t * (-6 + 4 * t))
+            check(flatMiddle.value(at: x), t, "flat-middle left t=\(t)", relative: 1e-12, absolute: 0)
+        }
+
+        // x(t)=t³; y(t)=1−(1−t)³, so dy/dx=((1−t)/t)².
+        // Recover 1−t by factoring 1−x = (1−t)(1+t+t²):
+        // when t rounds to one, its complement is still representable.
+        let flatEnd = curve(0, 1, 0, 1)
+        for x in [1 - 1e-9, 1 - 1e-13, 1.nextDown.nextDown, 1.nextDown] {
+            let t = cbrt(x)
+            let u = (1 - x) / (1 + t + t*t)
+            check(flatEnd.velocity(at: x), (u/t)*(u/t), "flat-end slope x=\(x)",
+                  relative: 1e-11, absolute: 0)
+        }
+
+        // A tiny departure from x controls (1,0) shifts the almost-flat
+        // midpoint measurably. References use 310 bisections of the
+        // Bernstein polynomial in 100-digit decimal, then its derivative;
+        // the inputs below are exactly representable.
+        let nearFlat: [(Double, Double, Double, Double, Double)] = [
+            (1, 0x1p-54, 0.5, 0.4999982670607629, 27749271237.563896),
+            (1, 0x1p-54, 0.5.nextDown, 0.49999732776835515, 11669986069.76049),
+            (1, 0x1p-54, 0.5.nextUp, 0.5000028252551849, 10440065032.869505),
+            (1.nextDown, 0, 0.5, 0.5000021833659675, 17480950724.988937),
+            (1, 0x1p-45, 0.5, 0.4999861365982216, 433585869.48908746),
+            (1, 0x1p-39, 0.5, 0.4999445479306793, 27099868.21495929),
+        ]
+        for (x1, x2, x, t, slope) in nearFlat {
+            let almost = curve(x1, 1.0 / 3, x2, 2.0 / 3)
+            check(almost.value(at: x), t, "almost-flat value x1=\(x1) x2=\(x2) x=\(x)",
+                  relative: 1e-14)
+            check(almost.velocity(at: x), slope, "almost-flat slope x1=\(x1) x2=\(x2) x=\(x)",
+                  relative: 1e-9)
+        }
+
         // Non-special case: x(t)=.75*t²+.25*t³. Derivative =1.5*t+.75*t².
         // Generate progress from known t, avoiding an independent inverse solver.
         let quadraticStart = curve(0, 1.0 / 3, 0.25, 2.0 / 3)
