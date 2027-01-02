@@ -69,11 +69,24 @@ class CompileOnlyTest(unittest.TestCase):
                 self.assertEqual(result.returncode,0,result.stderr)
                 objects = [c for c in calls if "-emit-object" in c]
                 modules = [c for c in calls if "-emit-module" in c]
-                self.assertEqual(len(objects),10)
+                self.assertEqual(len(objects),15)
                 self.assertEqual(len(modules),1)
-                self.assertEqual(sum("arm64-apple-ios16.0" in c for c in objects),2)
+                self.assertEqual(sum("arm64-apple-ios16.0" in c for c in objects),7)
                 self.assertEqual(sum("arm64-apple-ios18.0" in c for c in objects),8)
-                self.assertEqual(sum("PASS" in row for row in files["summary.tsv"].splitlines()),10)
+                modules_by_name = {c[c.index("-module-name")+1]: c for c in objects}
+                for module, source in (
+                    ("OmniKitOwnerRangeSetProvider", "Tweaks/Compatibility/SwiftCore/RangeSet.swift"),
+                    ("OmniKitOwnerJSONConfigurationProvider", "Tweaks/Compatibility/Foundation/JSONDecoderConfiguration.swift"),
+                    ("OwnerUnitCurveProvider", "Tweaks/Compatibility/SwiftUI/UnitCurve.swift"),
+                    ("OwnerSpringProvider", "Tweaks/Compatibility/SwiftUI/Spring.swift"),
+                    ("OwnerKeyframeMathProvider", "Tweaks/Compatibility/SwiftUI/KeyframeTimeline.swift"),
+                ):
+                    args = modules_by_name[module]
+                    self.assertIn(source, args)
+                    self.assertIn("arm64-apple-ios16.0", args)
+                    self.assertNotIn("-module-abi-name", args)
+                    self.assertNotIn("-parse-stdlib", args)
+                self.assertEqual(sum("PASS" in row for row in files["summary.tsv"].splitlines()),15)
                 self.assertTrue(all(f.endswith((".imports",".defined",".platform",".version",".tsv"))
                                     for f in files))
                 self.assertTrue(all(not Path(c[c.index("-o")+1]).exists() for c in objects))
@@ -81,7 +94,7 @@ class CompileOnlyTest(unittest.TestCase):
     def test_independent_failure_still_compiles_others(self):
         result,calls,files = self.run_mock("18.5","18.5","OwnerTextRenderer")
         self.assertEqual(result.returncode,1)
-        self.assertEqual(sum("-emit-object" in c for c in calls),10)
+        self.assertEqual(sum("-emit-object" in c for c in calls),15)
         self.assertIn("OwnerTextRenderer\t18.0\tFAIL",files["summary.tsv"])
         self.assertIn("OwnerSymbolsContract\t16.0\tPASS",files["summary.tsv"])
 

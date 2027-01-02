@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/owner-native-compile.yml'
+      - 'tools/research/owner-native-compile/compile.sh'
 
 permissions:
   contents: read
@@ -33,7 +34,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - name: Compile owner sources to relocatable arm64 objects
+      - name: Compile owner clients and pure providers to relocatable arm64 objects
         shell: bash
         run: |
           xcodebuild -version | tee "$RUNNER_TEMP/owner-xcode-version.txt"

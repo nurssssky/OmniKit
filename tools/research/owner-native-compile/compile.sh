@@ -81,8 +81,25 @@ else
     printf 'OwnerSymbolsContract\t16.0\tFAIL (own module)\n' | tee -a "$out/summary.tsv"
     failures=$((failures+1))
 fi
+# Compile actual pure provider sources under unique module names. These are
+# source/type-check gates against the installed SDK, not a legacy package
+# build or a claim that the system's ABI names/witnesses match.
+compile_object OwnerRangeSetProvider 16.0 -parse-as-library -O -enable-library-evolution \
+    -module-name OmniKitOwnerRangeSetProvider Tweaks/Compatibility/SwiftCore/RangeSet.swift
+compile_object OwnerJSONConfigurationProvider 16.0 -parse-as-library -O -enable-library-evolution \
+    -module-name OmniKitOwnerJSONConfigurationProvider Tweaks/Compatibility/Foundation/JSONDecoderConfiguration.swift
+compile_object OwnerUnitCurveProvider 16.0 -parse-as-library -O -enable-library-evolution \
+    -module-name OwnerUnitCurveProvider Tweaks/Compatibility/SwiftUI/UnitCurve.swift
+compile_object OwnerSpringProvider 16.0 -parse-as-library -O -enable-library-evolution \
+    -module-name OwnerSpringProvider Tweaks/Compatibility/SwiftUI/Spring.swift
+compile_object OwnerKeyframeMathProvider 16.0 -parse-as-library -O -enable-library-evolution \
+    -whole-module-optimization -module-name OwnerKeyframeMathProvider \
+    Tweaks/Compatibility/SwiftUI/UnitCurve.swift Tweaks/Compatibility/SwiftUI/Spring.swift \
+    Tweaks/Compatibility/SwiftUI/KeyframeTimeline.swift Tweaks/Compatibility/SwiftUI/Keyframes.swift \
+    Tweaks/Compatibility/SwiftUI/KeyframeBuilders.swift
+
 if (( failures != 0 )); then
     echo "COMPILE_ONLY_FAIL failures=$failures (no runtime test)"
     exit 1
 fi
-echo 'COMPILE_ONLY_PASS: 10 owner objects; no link, signature, device or runtime test.'
+echo 'COMPILE_ONLY_PASS: 15 owner objects; no link, signature, device or runtime test.'
