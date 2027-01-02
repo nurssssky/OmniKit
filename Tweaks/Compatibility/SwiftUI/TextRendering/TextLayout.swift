@@ -33,17 +33,16 @@ public extension Text {
         @frozen
         public struct DrawingOptions: OptionSet {
             public let rawValue: UInt32
-            public init(rawValue: UInt32) { self.init(_clientRawValue: rawValue) }
 
-            // The raw-value constructor is not a packaged export. The
-            // client-emitted option can construct this frozen value without
-            // introducing a new runtime dependency.
+            // The raw-value constructor is not a packaged export. Emit
+            // it into direct source clients as well as the named option.
+            // The OptionSet protocol's initializer witness remains in
+            // the provider for generic clients.
             @_alwaysEmitIntoClient
-            @usableFromInline
-            init(_clientRawValue: UInt32) { self.rawValue = _clientRawValue }
+            public init(rawValue: UInt32) { self.rawValue = rawValue }
 
             @_alwaysEmitIntoClient
-            public static var disablesSubpixelQuantization: Self { Self(_clientRawValue: 1) }
+            public static var disablesSubpixelQuantization: Self { Self(rawValue: 1) }
         }
 
         public struct Line: RandomAccessCollection, Equatable {
