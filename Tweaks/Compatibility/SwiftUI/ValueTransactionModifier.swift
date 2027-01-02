@@ -38,7 +38,13 @@ private struct ChangedTransaction<Value: Equatable>: ViewModifier {
 
     func body(content: Content) -> some View {
         content.transaction { transaction in
-            guard history.previous != value else { return }
+            let previous = history.previous
+            guard previous != value else { return }
+            // Releasing an Equatable reference (or a value containing a
+            // reference) can run user deinitializers. Keep the prior value
+            // alive until history is committed and this transform completes;
+            // otherwise reentry can read an actively modified property.
+            defer { withExtendedLifetime(previous) {} }
             history.previous = value
             transform(&transaction)
         }
