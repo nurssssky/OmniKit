@@ -122,8 +122,18 @@ private struct ScrollMargins: ViewModifier {
     @State private var viewport: CGSize?
 
     func body(content: Content) -> some View {
-        let contentEdges = placement == .scrollIndicators ? [] : edges.subtracting(inherited.contentEdges)
-        let indicatorEdges = placement == .scrollContent ? [] : edges.subtracting(inherited.indicatorEdges)
+        // A nil or nonfinite declaration is never installed by MarginEdits.
+        // Leave those edges (and their viewport) available to nested modifiers.
+        var finite: Edge.Set = []
+        if let insets {
+            if insets.top.isFinite { finite.insert(.top) }
+            if insets.leading.isFinite { finite.insert(.leading) }
+            if insets.bottom.isFinite { finite.insert(.bottom) }
+            if insets.trailing.isFinite { finite.insert(.trailing) }
+        }
+        let applicable = edges.intersection(finite)
+        let contentEdges = placement == .scrollIndicators ? [] : applicable.subtracting(inherited.contentEdges)
+        let indicatorEdges = placement == .scrollContent ? [] : applicable.subtracting(inherited.indicatorEdges)
         var margins = inherited
         if let insets {
             if contentEdges.contains(.leading) { margins.leading = insets.leading }
