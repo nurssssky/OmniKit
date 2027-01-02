@@ -18,6 +18,7 @@ SUITES = {
     "foundation": (
         "anchored-date", "discrete-neighbor", "json-configuration", "url-empty-scheme", "url-ports",
     ),
+    "swiftcore": ("string-validation",),
     "swiftui": (
         "animation-math", "color-mix", "container-margins-safearea", "default-scroll-anchor-role",
         "keypress-characters", "keypress-sequence-batches", "keypress-sequence",

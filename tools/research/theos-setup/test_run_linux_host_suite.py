@@ -22,7 +22,8 @@ class LinuxHostSuiteTests(unittest.TestCase):
         self.assertEqual(len(names), len(set(names)))
         self.assertIn("swiftui/textselection", names)
         self.assertIn("foundation/url-ports", names)
-        self.assertTrue(all(name.startswith(("swiftui/", "foundation/")) for name in names))
+        self.assertIn("swiftcore/string-validation", names)
+        self.assertTrue(all(name.startswith(("swiftui/", "foundation/", "swiftcore/")) for name in names))
         root = RUNNER.resolve().parents[3]
         for name in names:
             area, test = name.split("/")
