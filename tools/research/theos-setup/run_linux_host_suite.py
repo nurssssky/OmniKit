@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[3]
 # iOS code or use an SDK. Audit command, target and inputs before adding a suite.
 SUITES = {
     "foundation": (
-        "anchored-date", "json-configuration", "url-empty-scheme", "url-ports",
+        "anchored-date", "discrete-neighbor", "json-configuration", "url-empty-scheme", "url-ports",
     ),
     "swiftui": (
         "animation-math", "color-mix", "container-margins-safearea", "default-scroll-anchor-role",

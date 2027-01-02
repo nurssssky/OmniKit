@@ -109,7 +109,7 @@ python3 tools/research/theos-setup/run_linux_host_suite.py --swiftc /path/to/lin
 ```
 
 The runner checks the driver's default target, then compiles, links and runs a
-native ELF Foundation probe. Its explicit allowlist covers 4 Foundation and 25
+native ELF Foundation probe. Its explicit allowlist covers 5 Foundation and 25
 SwiftUI shell suites. It does not discover scripts by filename: UIKit's host
 link tests require an iOS SDK and are intentionally excluded. New suites need
 review before addition. Legacy scripts receive a private temporary `THEOS`

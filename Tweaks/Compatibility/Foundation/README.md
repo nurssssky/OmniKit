@@ -1,7 +1,7 @@
 # Experimental Foundation adapter
 
-This arm64 library supplies 35 Foundation exports covering Claude's and Sora's
-missing Foundation symbols on iOS 16:
+The arm64 library's export manifest declares 41 Foundation symbols, including
+backports of the following public APIs:
 
 - `JSONDecoder.decode(_:from:configuration:)` (`JSONDecoderConfiguration.swift`)
 - `URLComponents.init(string:encodingInvalidCharacters:)`
@@ -12,7 +12,8 @@ missing Foundation symbols on iOS 16:
 - `AttributedString.CharacterView._index(_:offsetBy:)`
 - `AttributedString.CharacterView._index(_:offsetBy:limitedBy:)`
 - `AttributedString.UnicodeScalarView._distance(from:to:)`
-- `DiscreteFormatStyle` protocol and `Date` defaults (`DiscreteFormatStyle.swift`)
+- `DiscreteFormatStyle` protocol and adjacent-input defaults for `Date`,
+  `FloatingPoint`, `FixedWidthInteger`, and `Duration` (`DiscreteFormatStyle.swift`)
 - `Date.FormatStyle.attributedStyle` / `Date.FormatStyle.Attributed`
   (`DateAttributedFormatStyle.swift`, forwarding to iOS 15 `Date.AttributedStyle`)
 - `Date.AnchoredRelativeFormatStyle` (`AnchoredRelativeFormatStyle.swift`,
@@ -53,14 +54,23 @@ early-launch packages.
   (Apache 2.0 with Runtime Library Exception; see [LICENSE.md](LICENSE.md)).
   Linux tests exercise Calendar and the selected component, not iOS localized
   output. With all fields the native date-pair formatter remains in use.
-  For a single field or contiguous subday fields (hour/minute, minute/second,
-  or all three), `discreteInput(before:)` and `discreteInput(after:)` compute
+  For a single field or any nonempty subset of the subday fields
+  (hour, minute, second), `discreteInput(before:)` and `discreteInput(after:)` compute
   [calendar display boundaries](https://github.com/swiftlang/swift-foundation/blob/swift-6.2-RELEASE/Sources/FoundationInternationalization/Formatting/Date/Date%2BAnchoredRelativeFormatStyle.swift#L120-L290)
   from the selected component. Other nonempty sets retain the one-second
   fallback. In particular, treating Calendar's field range as a conversion
   ratio can skip intervening outputs (e.g. years/seconds). With all fields
   selected, the native date-pair formatter's transitions are unverified. The distinct `input(before:)` /
   `input(after:)` methods account for Date/ICU conversion precision.
+- The six scalar and Duration adjacent-input methods follow the public
+  [Swift Foundation 6.2 defaults](https://github.com/swiftlang/swift-foundation/blob/swift-6.2-RELEASE/Sources/FoundationEssentials/Formatting/DiscreteFormatStyle.swift).
+  The isolated `tests/foundation/test-discrete-neighbor-host.sh` checks
+  generic witness dispatch, actual Swift 5.8 scalar/Duration arithmetic and
+  Foundation Date, with a test-only FormatStyle protocol declaration.
+  The six added alias pairs were generated from a Linux Swift 5.8 declaration
+  model calibrated against the two existing Date alias pairs. The model
+  verifies Swift symbol spelling, not Mach-O linkage or Darwin ABI; the
+  updated iOS package and native client remain unverified.
 - Symbol aliases are declared explicitly in `aliases.txt`.
 - `tests/foundation/test-packaged-device.sh` verifies explicit linkage and
   runtime behavior on `iPad6,4` (`iPadOS 16.7.16`, package `0.0.1-55+debug`).
