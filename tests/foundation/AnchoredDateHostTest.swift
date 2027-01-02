@@ -344,6 +344,142 @@ struct AnchoredDateHostTest {
             }
         }
 
+        // Day with any other nonempty selection of subday fields. The
+        // previous fallback stepped a second even when an unchanged minute,
+        // hour, or civil day spanned that point. Independently search each
+        // local output interval with fixed, small steps and arithmetic
+        // bisection, not the implementation's boundary candidate or bit
+        // search. This also detects skipped labels at sparse handoffs.
+        let mixedDayFields: [Set<Field>] = [
+            [.day, .minute], [.day, .second], [.day, .hour, .minute],
+            [.day, .hour, .second], [.day, .minute, .second],
+            [.day, .hour, .minute, .second]
+        ]
+        func observedBoundary(_ style: AnchoredRelativeFormatStyle, _ input: Date,
+                              down: Bool) -> Date? {
+            let output = style.format(input)
+            let step: Double
+            if output.hasPrefix("day:") { step = 900 }
+            else if output.hasPrefix("hour:") { step = 300 }
+            else if output.hasPrefix("minute:") { step = 5 }
+            else { step = 0.125 }
+            var inside = input.timeIntervalSinceReferenceDate
+            for _ in 0..<400 {
+                var outside = inside + (down ? -step : step)
+                let candidate = Date(timeIntervalSinceReferenceDate: outside)
+                if style.format(candidate) == output {
+                    inside = outside
+                    continue
+                }
+                // Refine from adjacent fixed-step samples in real Date
+                // arithmetic, including representable values near zero.
+                while (down ? outside.nextUp < inside : inside.nextUp < outside) {
+                    let mid = inside + (outside - inside) * 0.5
+                    if mid == inside || mid == outside { break }
+                    if style.format(Date(timeIntervalSinceReferenceDate: mid)) == output {
+                        inside = mid
+                    } else {
+                        outside = mid
+                    }
+                }
+                return Date(timeIntervalSinceReferenceDate: outside)
+            }
+            return nil
+        }
+
+        for (target, cal, label, _, _, _, _) in dayHourCases {
+            for fields in mixedDayFields {
+                let style = AnchoredRelativeFormatStyle(anchor: target, allowedFields: fields, calendar: cal)
+                // Include true civil-day handoffs on both sides, plus
+                // fractional ties and sparse hour/second thresholds.
+                var offsets: Set<Double> = [0, -0.5, 0.5, -0.25, 0.25, -29.5, 29.5,
+                    -59.5, 59.5, -3569.5, 3569.5, -3599.5, 3599.5,
+                    -5399.5, 5399.5, -172800, 172800, -259200, 259200]
+                for sign in [-1, 1] {
+                    let civil = cal.date(byAdding: .day, value: sign, to: target)!
+                    let elapsed = civil.timeIntervalSince(target)
+                    for shift in [-3600.0, -1800, -1799.5, -60, -30, -29.5, -1, -0.5, 0, 0.5,
+                                  1, 29.5, 30, 60, 1799.5, 1800, 3600] {
+                        offsets.insert(elapsed + shift)
+                    }
+                }
+                for offset in offsets.sorted() {
+                    let input = target.addingTimeInterval(offset)
+                    let output = style.format(input)
+                    for down in [false, true] {
+                        let expect = observedBoundary(style, input, down: down)
+                        let actual = down ? style.discreteInput(before: input) : style.discreteInput(after: input)
+                        let detail = "mixed day \(label) \(fields) offset=\(offset) down=\(down)"
+                        check(expect != nil && actual == expect, detail + " first changed Date")
+                        if let actual {
+                            check((down ? actual < input : actual > input)
+                                  && style.format(actual) != output
+                                  && style.format(adj(actual, down: !down)) == output,
+                                  detail + " exact adjacent output")
+                        }
+                    }
+                }
+            }
+        }
+
+        // Whole-day offset jump and a non-Gregorian calendar also use
+        // actual civil-day intervals rather than a fixed 86,400s ratio.
+        var apia = utc
+        apia.timeZone = TimeZone(identifier: "Pacific/Apia")!
+        var hebrew = Calendar(identifier: .hebrew)
+        hebrew.timeZone = pacific.timeZone
+        for (target, cal) in [(when(2011, 12, 29, using: apia), apia),
+                              (when(2011, 12, 31, using: apia), apia),
+                              (dstEnd, hebrew)] {
+            for fields in mixedDayFields {
+                let style = AnchoredRelativeFormatStyle(anchor: target, allowedFields: fields, calendar: cal)
+                for offset in [-172800.0, -86400, -86399.5, -84600, -60, 0, 60, 84600, 86399.5, 86400, 172800] {
+                    let input = target.addingTimeInterval(offset)
+                    for down in [false, true] {
+                        let expect = observedBoundary(style, input, down: down)
+                        let actual = down ? style.discreteInput(before: input) : style.discreteInput(after: input)
+                        check(expect != nil && actual == expect, "mixed day whole-day jump/alternate calendar")
+                    }
+                }
+            }
+        }
+
+        for fields in mixedDayFields {
+            // Fixed UTC day/minute and day/second handoff goldens, rather
+            // than merely agreeing with the selected-component spy.
+            if fields == [.day, .minute] || fields == [.day, .second] {
+                let style = AnchoredRelativeFormatStyle(anchor: noon, allowedFields: fields, calendar: utc)
+                let isMinute = fields.contains(.minute)
+                let elapsed = isMinute ? 86369.5 : 86399.5
+                let value = isMinute ? 1439 : 86399
+                let name = isMinute ? "minute" : "second"
+                for sign in [-1, 1] {
+                    let tie = at(Double(sign) * elapsed)
+                    let inside = adj(tie, down: sign > 0)
+                    check(style.format(tie) == "day:\(-sign)", "mixed day fixed first day")
+                    check(style.format(inside) == "\(name):\(-sign * value)", "mixed day fixed last subday")
+                    check((sign > 0 ? style.discreteInput(after: inside) : style.discreteInput(before: inside)) == tie,
+                          "mixed day fixed outward handoff")
+                    check((sign > 0 ? style.discreteInput(before: tie) : style.discreteInput(after: tie)) == inside,
+                          "mixed day fixed inward handoff")
+                }
+            }
+            for target in [Date(timeIntervalSinceReferenceDate: -29.5),
+                           Date(timeIntervalSinceReferenceDate: 29.5),
+                           Date.distantPast.addingTimeInterval(2 * 86400),
+                           Date.distantFuture.addingTimeInterval(-2 * 86400)] {
+                let style = AnchoredRelativeFormatStyle(anchor: target, allowedFields: fields, calendar: utc)
+                for offset in [-86400.0, -1800, 0, 1800, 86400] {
+                    let input = target.addingTimeInterval(offset)
+                    for down in [false, true] {
+                        let expected = observedBoundary(style, input, down: down)
+                        let actual = down ? style.discreteInput(before: input) : style.discreteInput(after: input)
+                        check(expected != nil && actual == expected, "mixed day finite/epoch boundary")
+                    }
+                }
+            }
+        }
+
         // Near Date's reference epoch, a difference from an offset
         // anchor can round away many representable near-zero values.
         // On both sides, refine without a time epsilon or pathological

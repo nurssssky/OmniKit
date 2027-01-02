@@ -157,13 +157,18 @@ public struct AnchoredRelativeFormatStyle: DiscreteFormatStyle, Codable, Hashabl
         // A sparse field handoff cannot use range(of:in:).count as
         // a conversion ratio (e.g. seconds in a year reports only 60).
         // Keep the former one-second fallback outside proven field sets.
+        let mixedDay = allowedFields.count > 1 && allowedFields.contains(.day)
+            && allowedFields.isSubset(of: [.day, .hour, .minute, .second])
         let supported = allowedFields.count == 1
             || allowedFields.isSubset(of: [.hour, .minute, .second])
-            || allowedFields == [.day, .hour]
+            || mixedDay
         guard supported else { return input.addingTimeInterval(movingDown ? -1 : 1) }
 
         guard let current = restrictedComponent(relativeTo: input),
               let currentIndex = Self.orderedFields.firstIndex(where: { $0.1 == current.component }) else { return nil }
+        if mixedDay && allowedFields != [.day, .hour] {
+            return mixedDayBoundary(for: input, movingDown: movingDown, current: current)
+        }
         // A zero label spans the anchor; both of its outer bounds round
         // away from zero regardless of the starting input's side.
         let towardZero = current.value != 0 && (movingDown ? input > anchor : input < anchor)
@@ -267,14 +272,48 @@ public struct AnchoredRelativeFormatStyle: DiscreteFormatStyle, Codable, Hashabl
             }
             edge = farther
         }
-        guard edge.timeIntervalSinceReferenceDate.isFinite,
+        return refineChangedBoundary(for: input, movingDown: movingDown, edge: edge, isCurrent: isCurrent)
+    }
+
+    private func mixedDayBoundary(for input: Date, movingDown: Bool, current: ComponentValue) -> Date? {
+        func isCurrent(_ date: Date) -> Bool {
+            guard let selected = restrictedComponent(relativeTo: date) else { return false }
+            return selected.component == current.component && selected.value == current.value
+        }
+        guard input.timeIntervalSinceReferenceDate.isFinite else { return nil }
+        // For day plus a subset of hour/minute/second, the selector
+        // traverses elapsed subday values, then aligned civil day values.
+        // Each nonzero selected label occupies a contiguous interval on
+        // its side of the anchor (the zero label spans the anchor).
+        // In particular, range(of: .second, in: .day) describes a field's
+        // values, NOT the elapsed length of the civil day. Search for a
+        // changed value instead of guessing that conversion. This handles
+        // DST overlap/gaps, offset transitions, and skipped smaller fields.
+        let direction: Double = movingDown ? -1 : 1
+        var distance: TimeInterval = 1
+        for _ in 0..<20 {
+            let edge = input.addingTimeInterval(direction * distance)
+            guard edge.timeIntervalSinceReferenceDate.isFinite,
+                  (movingDown ? edge < input : edge > input) else { break }
+            if !isCurrent(edge) {
+                return refineChangedBoundary(for: input, movingDown: movingDown, edge: edge, isCurrent: isCurrent)
+            }
+            distance *= 2
+        }
+        // Preserve the conservative step at Calendar's representational
+        // limits if no changing bracket was found within the bounded search.
+        let fallback = input.addingTimeInterval(direction)
+        return (movingDown ? fallback < input : fallback > input) ? fallback : nil
+    }
+
+    private func refineChangedBoundary(for input: Date, movingDown: Bool, edge: Date,
+                                       isCurrent: (Date) -> Bool) -> Date? {
+        guard input.timeIntervalSinceReferenceDate.isFinite, edge.timeIntervalSinceReferenceDate.isFinite,
               (movingDown ? edge < input : edge > input), !isCurrent(edge) else { return nil }
-        // The day/hour transition is ordered from hour:0 through the
-        // elapsed hour counts then aligned civil day counts. Bisect its
-        // changed/unchanged bracket in ordered binary64 bit space. The
-        // sign-aware key orders finite Date values, and takes at most 64
-        // probes even when the interval crosses the reference epoch or
-        // covers a very wide range of floating-point exponents.
+        // Bisect the changed/unchanged bracket in ordered binary64 bit
+        // space. The sign-aware key orders finite Date values, and takes
+        // at most 64 probes even when the interval crosses the reference
+        // epoch or covers a wide range of floating-point exponents.
         let signBit = UInt64(1) << 63
         func key(_ date: Date) -> UInt64 {
             let bits = date.timeIntervalSinceReferenceDate.bitPattern
