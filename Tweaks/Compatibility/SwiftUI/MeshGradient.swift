@@ -18,6 +18,17 @@ public struct MeshGradient: ShapeStyle, Equatable, View {
         public var topControlPoint: SIMD2<Float>
         public var trailingControlPoint: SIMD2<Float>
         public var bottomControlPoint: SIMD2<Float>
+
+        @_alwaysEmitIntoClient
+        public init(position: SIMD2<Float>, leadingControlPoint: SIMD2<Float>,
+                    topControlPoint: SIMD2<Float>, trailingControlPoint: SIMD2<Float>,
+                    bottomControlPoint: SIMD2<Float>) {
+            self.position = position
+            self.leadingControlPoint = leadingControlPoint
+            self.topControlPoint = topControlPoint
+            self.trailingControlPoint = trailingControlPoint
+            self.bottomControlPoint = bottomControlPoint
+        }
     }
 
     public var width: Int
@@ -37,6 +48,37 @@ public struct MeshGradient: ShapeStyle, Equatable, View {
         self.background = background
         self.smoothsColors = smoothsColors
         self.colorSpace = colorSpace
+    }
+
+    // The public convenience initializers are client-emitted. Keep the
+    // locations/colors initializer as the single stored-value entry point.
+    @_alwaysEmitIntoClient
+    public init(width: Int, height: Int, points: [SIMD2<Float>], colors: [Color],
+                background: Color = .clear, smoothsColors: Bool = true, colorSpace: Gradient.ColorSpace = .device) {
+        self.init(width: width, height: height, locations: .points(points), colors: .colors(colors),
+                  background: background, smoothsColors: smoothsColors, colorSpace: colorSpace)
+    }
+
+    @_alwaysEmitIntoClient
+    public init(width: Int, height: Int, points: [SIMD2<Float>], resolvedColors: [Color.Resolved],
+                background: Color = .clear, smoothsColors: Bool = true, colorSpace: Gradient.ColorSpace = .device) {
+        self.init(width: width, height: height, locations: .points(points), colors: .resolvedColors(resolvedColors),
+                  background: background, smoothsColors: smoothsColors, colorSpace: colorSpace)
+    }
+
+    @_alwaysEmitIntoClient
+    public init(width: Int, height: Int, bezierPoints: [BezierPoint], colors: [Color],
+                background: Color = .clear, smoothsColors: Bool = true, colorSpace: Gradient.ColorSpace = .device) {
+        self.init(width: width, height: height, locations: .bezierPoints(bezierPoints), colors: .colors(colors),
+                  background: background, smoothsColors: smoothsColors, colorSpace: colorSpace)
+    }
+
+    @_alwaysEmitIntoClient
+    public init(width: Int, height: Int, bezierPoints: [BezierPoint], resolvedColors: [Color.Resolved],
+                background: Color = .clear, smoothsColors: Bool = true, colorSpace: Gradient.ColorSpace = .device) {
+        self.init(width: width, height: height, locations: .bezierPoints(bezierPoints),
+                  colors: .resolvedColors(resolvedColors),
+                  background: background, smoothsColors: smoothsColors, colorSpace: colorSpace)
     }
 
     func resolved(in environment: EnvironmentValues) -> [Color.Resolved]? {

@@ -22,7 +22,7 @@ SUITES = {
     "swiftui": (
         "animation-math", "animation-timing", "color-mix", "color-resolve", "container-margins-safearea", "default-scroll-anchor-role",
         "keypress-characters", "keypress-sequence-batches", "keypress-sequence",
-        "mesh-projection", "mesh-rasterizer", "navigation-item-binding", "phase-playback",
+        "mesh-api", "mesh-projection", "mesh-rasterizer", "navigation-item-binding", "phase-playback",
         "presentation-layout", "presentation-proposal", "presentation-size-ownership", "scroll-initial-delivery",
         "scroll-phase-idle", "scroll-position-edge", "scroll-target-container", "scroll-target-factories",
         "scroll-transition-curve", "scroll-visibility", "symbols-replacement", "text-display-padding",
