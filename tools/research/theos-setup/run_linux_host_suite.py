@@ -22,7 +22,7 @@ SUITES = {
     "swiftcore": ("string-validation",),
     "uikit": ("trait-cancellation-linux",),
     "swiftui": (
-        "animation-completion-lifetime", "animation-math", "animation-timing", "color-mix", "color-resolve", "container-margins-safearea", "container-relative-frame", "content-unavailable-resource", "default-scroll-anchor-role", "geometry-change", "gesture-scroll-space",
+        "animation-completion-lifetime", "animation-math", "animation-timing", "color-mix", "color-resolve", "container-margins-safearea", "container-relative-frame", "content-unavailable-resource", "default-scroll-anchor-role", "geometry-change", "gesture-converter", "gesture-scroll-space",
         "keyframe-cubic-numerics", "keyframe-linear-numerics", "keypress-characters", "keypress-sequence-batches", "keypress-sequence",
         "mesh-api", "mesh-projection", "mesh-rasterizer", "mesh-witness-model", "navigation-item-binding", "phase-playback",
         "presentation-layout", "presentation-proposal", "presentation-size-ownership", "scroll-geometry-values", "scroll-initial-delivery",

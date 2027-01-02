@@ -75,6 +75,20 @@ struct NamedGestureSpace: ViewModifier {
 public struct UIGestureRecognizerRepresentableCoordinateSpaceConverter {
     let space: GestureSpace
 
+    // Modern SDK clients emit these accessors locally. Keep the forwarding
+    // conveniences available without adding package runtime exports.
+    @_alwaysEmitIntoClient
+    @MainActor
+    public var localLocation: CGPoint { location(in: .local) }
+
+    @_alwaysEmitIntoClient
+    @MainActor
+    public var localTranslation: CGPoint? { translation(in: .local) }
+
+    @_alwaysEmitIntoClient
+    @MainActor
+    public var localVelocity: CGPoint? { velocity(in: .local) }
+
     @MainActor
     public func convert<S: CoordinateSpaceProtocol>(globalPoint: CGPoint, to coordinateSpace: S) -> CGPoint {
         guard let view = space.view(for: coordinateSpace.coordinateSpace) else { return globalPoint }
