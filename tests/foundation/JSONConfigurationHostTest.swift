@@ -2,12 +2,37 @@ import Foundation
 import Dispatch
 
 #if os(Linux)
-// Corelibs Foundation 5.8 has the configuration protocol and all strategies
-// exercised below, but no Darwin JSON5 option. These fixtures use plain JSON.
+// Corelibs Foundation 5.8 has no Darwin JSON5 options. On Linux, observe
+// option forwarding separately from the real, plain-JSON configured decode.
+private final class DictionaryOptionTrace {
+    static let key = "omnikit.tests.JSONConfigurationHostTest.dictionaryOptionTrace"
+    let source: JSONDecoder
+    let value: Bool
+    var sourceReads = 0
+    var writes: [(ObjectIdentifier, Bool)] = []
+
+    init(source: JSONDecoder, value: Bool) {
+        self.source = source
+        self.value = value
+    }
+}
 extension JSONDecoder {
     var allowsJSON5: Bool {
         get { false }
         set { precondition(!newValue) }
+    }
+
+    var assumesTopLevelDictionary: Bool {
+        get {
+            guard let trace = Thread.current.threadDictionary[DictionaryOptionTrace.key] as? DictionaryOptionTrace,
+                  self === trace.source else { return false }
+            trace.sourceReads += 1
+            return trace.value
+        }
+        set {
+            guard let trace = Thread.current.threadDictionary[DictionaryOptionTrace.key] as? DictionaryOptionTrace else { return }
+            trace.writes.append((ObjectIdentifier(self), newValue))
+        }
     }
 }
 #endif
@@ -71,6 +96,15 @@ private struct Probe: DecodableWithConfiguration {
     }
 }
 
+private struct FactorProbe: DecodableWithConfiguration {
+    let factor: Int
+    enum Keys: String, CodingKey { case factor }
+
+    init(from decoder: Decoder, configuration: Int) throws {
+        factor = try decoder.container(keyedBy: Keys.self).decode(Int.self, forKey: .factor) + configuration
+    }
+}
+
 private struct OptionalProbe: DecodableWithConfiguration {
     let value: Int?
     init(from decoder: Decoder, configuration: Int?) throws {
@@ -115,6 +149,35 @@ private struct JSONConfigurationHostTest {
         var errors: [String] = []
         func test(_ name: String, _ block: () throws -> Void) {
             do { try block() } catch { errors.append("\(name): \(error)") }
+        }
+        test("top-level dictionary option") {
+            let decoder = JSONDecoder()
+            #if os(Linux)
+            let storage = Thread.current.threadDictionary
+            defer { storage.removeObject(forKey: DictionaryOptionTrace.key) }
+            for value in [true, false] {
+                let trace = DictionaryOptionTrace(source: decoder, value: value)
+                storage[DictionaryOptionTrace.key] = trace
+                let decoded = try decoder.omniDecode(FactorProbe.self, from: Data(#"{"factor":10}"#.utf8), configuration: 2)
+                try check(decoded.factor == 12 && trace.sourceReads == 1 && trace.writes.count == 1 &&
+                          trace.writes[0].0 != ObjectIdentifier(decoder) && trace.writes[0].1 == value,
+                          "fresh decoder did not receive assumesTopLevelDictionary=\(value)")
+            }
+            #else
+            // Exercise the real flag and parser on Darwin, including the
+            // rejection control. Linux tests only the option transfer above.
+            decoder.allowsJSON5 = true
+            let bare = Data("factor: 10".utf8)
+            do {
+                _ = try decoder.omniDecode(FactorProbe.self, from: bare, configuration: 2)
+                throw Mismatch("unbraced dictionary accepted with the flag off")
+            } catch is DecodingError {}
+            decoder.assumesTopLevelDictionary = true
+            for body in [bare, Data("{factor: 10}".utf8)] {
+                let decoded = try decoder.omniDecode(FactorProbe.self, from: body, configuration: 2)
+                try check(decoded.factor == 12, "configured JSON5 dictionary was not decoded")
+            }
+            #endif
         }
         test("caller userInfo") {
             for info in [[:], [ordinary: "ordinary"], [collision: "caller", ordinary: "also caller"]] as [[CodingUserInfoKey: Any]] {

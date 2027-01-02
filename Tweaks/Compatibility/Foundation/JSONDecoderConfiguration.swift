@@ -41,6 +41,7 @@ public extension JSONDecoder {
         copy.nonConformingFloatDecodingStrategy = nonConformingFloatDecodingStrategy
         copy.keyDecodingStrategy = keyDecodingStrategy
         copy.allowsJSON5 = allowsJSON5
+        copy.assumesTopLevelDictionary = assumesTopLevelDictionary
         copy.userInfo = userInfo
 
         // The box preserves an optional nil as a real configuration. The
