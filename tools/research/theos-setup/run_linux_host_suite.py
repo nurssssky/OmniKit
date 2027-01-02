@@ -25,7 +25,7 @@ SUITES = {
         "presentation-proposal", "presentation-size-ownership", "scroll-initial-delivery",
         "scroll-phase-idle", "scroll-position-edge", "scroll-target-container",
         "scroll-transition-curve", "scroll-visibility", "symbols-replacement", "text-display-padding",
-        "text-line-equality", "textselection", "view-aligned-axis",
+        "text-line-equality", "text-truncation", "textselection", "view-aligned-axis",
     ),
 }
 TESTS = {f"{area}/{name}": ROOT / "tests" / area / f"test-{name}-host.sh"

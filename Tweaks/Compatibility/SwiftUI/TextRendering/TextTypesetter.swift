@@ -66,17 +66,30 @@ struct TextTypesetter: Equatable {
         case .middle: type = .middle
         default: type = .end
         }
+        // Core Text returns nil when a required truncation token is
+        // wider than the line. In that case clip without a token rather
+        // than falling back to an ellipsis that overflows the layout.
+        let fittingToken: CTLine? = CTLineGetTypographicBounds(ellipsis, nil, nil, nil) <= width ? ellipsis : nil
+        func clippedLine(_ candidate: CTLine) -> CTLine {
+            if let result = CTLineCreateTruncatedLine(candidate, width, type, fittingToken) { return result }
+            return fittingToken ?? CTLineCreateWithAttributedString(NSAttributedString(string: ""))
+        }
         let rest = source.attributedSubstring(from: NSRange(location: offset, length: source.length - offset))
         let candidate = CTLineCreateWithAttributedString(rest)
         if CTLineGetTypographicBounds(candidate, nil, nil, nil) > width {
-            return CTLineCreateTruncatedLine(candidate, width, type, ellipsis) ?? ellipsis
+            return clippedLine(candidate)
         }
         // A hard line break can truncate even when the remaining glyphs fit.
         let range = CTLineGetStringRange(line)
         let visible = source.attributedSubstring(from: NSRange(location: range.location, length: range.length))
+        if fittingToken == nil {
+            let visibleLine = CTLineCreateWithAttributedString(visible)
+            if CTLineGetTypographicBounds(visibleLine, nil, nil, nil) <= width { return visibleLine }
+            return clippedLine(visibleLine)
+        }
         let joined = NSMutableAttributedString(attributedString: visible)
         joined.append(token)
-        return CTLineCreateTruncatedLine(CTLineCreateWithAttributedString(joined), width, type, ellipsis) ?? ellipsis
+        return clippedLine(CTLineCreateWithAttributedString(joined))
     }
 
     func measure() -> Text.Layout {
