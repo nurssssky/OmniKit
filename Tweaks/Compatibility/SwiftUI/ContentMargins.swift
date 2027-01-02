@@ -89,7 +89,9 @@ struct ContainerMargins: Equatable {
         // additional safe-area adjustment UIKit includes in adjustedContentInset.
         // Separating those components also survives transient manual inset resets.
         func effective(_ declared: CGFloat?, _ adjusted: CGFloat, _ current: CGFloat) -> CGFloat {
-            guard let declared else { return adjusted }
+            // MarginEdits never installs a nonfinite declaration. Use
+            // the actual adjusted inset for that edge in measurements too.
+            guard let declared, declared.isFinite else { return adjusted }
             return declared + (adjusted - current)
         }
         let left = effective(rtl ? trailing : leading, actual.left, manual.left)

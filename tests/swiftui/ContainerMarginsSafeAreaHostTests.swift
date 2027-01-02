@@ -24,10 +24,12 @@ struct UIScrollView {
 struct ContainerMarginsSafeAreaHostTests {
     @MainActor
     static func main() {
+        var failures = 0
         func check(_ actual: CGSize, _ width: CGFloat, _ height: CGFloat, _ label: String) {
             guard actual == CGSize(width: width, height: height) else {
+                failures += 1
                 print("CONTAINER_MARGINS_SAFEAREA_FAIL \(label): got \(actual), expected \(width)x\(height)")
-                exit(1)
+                return
             }
         }
         let declared = ContainerMargins(top: 6, leading: 12, bottom: 4, trailing: 8)
@@ -71,6 +73,41 @@ struct ContainerMarginsSafeAreaHostTests {
                                         adjustedContentInset: .init(top: 6, left: 12, bottom: 4, right: 8))
         check(declared.size(in: noAdjustment), 180, 140, "zero safe-area parity")
         check(ContainerMargins().size(in: noAdjustment), 180, 140, "ordinary actual inset parity")
-        print("CONTAINER_MARGINS_SAFEAREA_HOST_PASS declared=safe-area-added reset=stable partial=adjusted RTL=logical negative=preserved viewport=preferred zero=unchanged")
+        // MarginEdits applying() ignores nonfinite writes. A declaration
+        // rejected by the write path must also be ignored by the measurement
+        // path, using the actual adjusted inset for that one physical edge.
+        let rejected = ContainerMargins(top: .nan, leading: .infinity,
+                                        bottom: -.infinity, trailing: .nan)
+        check(rejected.size(in: partialReset), 154, 123, "nonfinite declarations ignored")
+        check(rejected.size(in: rtl), 154, 123, "nonfinite declarations RTL")
+        let mixed = ContainerMargins(top: 6, leading: .infinity, bottom: .nan, trailing: 8)
+        check(mixed.size(in: partialReset), 157, 120, "finite siblings LTR")
+        check(mixed.size(in: rtl), 151, 120, "finite siblings RTL")
+        check(mixed.size(in: reset), 162, 120, "finite siblings after reset")
+
+        // Run the real writer, then model the safe-area contribution to
+        // its result. Both the unmodified measurement and the declared-margin
+        // measurement must agree with the insets that were actually chosen.
+        var edits = MarginEdits()
+        let proposed: [MarginEdits.Side: CGFloat] = [\.top: 6, \.left: .infinity,
+                                                     \.bottom: .nan, \.right: 8]
+        let applied = edits.applying(proposed, to: partialReset.contentInset)
+        precondition(applied == UIEdgeInsets(top: 6, left: 5, bottom: 0, right: 8),
+                     "The writer must reject nonfinite assignments")
+        let appliedView = UIScrollView(contentInset: applied,
+                                       adjustedContentInset: .init(top: applied.top + 15,
+                                                                   left: applied.left + 20,
+                                                                   bottom: applied.bottom + 9,
+                                                                   right: applied.right + 10))
+        check(mixed.size(in: appliedView), 157, 120, "writer-measurement consistency")
+        check(ContainerMargins().size(in: appliedView), 157, 120, "actual applied insets")
+        let restored = edits.applying([:], to: applied)
+        precondition(restored == partialReset.contentInset, "Restore only actual writes")
+
+        guard failures == 0 else {
+            print("CONTAINER_MARGINS_SAFEAREA_HOST_FAIL failures=\(failures)")
+            exit(1)
+        }
+        print("CONTAINER_MARGINS_SAFEAREA_HOST_PASS declared=safe-area-added reset=stable partial=adjusted RTL=logical negative=preserved viewport=preferred zero=unchanged nonfinite=ignored")
     }
 }
