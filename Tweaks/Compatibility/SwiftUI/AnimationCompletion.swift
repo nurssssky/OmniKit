@@ -20,10 +20,13 @@ public func withAnimation<Result>(
     _ body: () throws -> Result,
     completion: @escaping () -> Void
 ) rethrows -> Result {
-    let result = try withAnimation(animation, body)
-    var transaction = Transaction(animation: animation)
-    transaction.addAnimationCompletion(criteria: completionCriteria, completion)
-    return result
+    // A throwing body may already have changed animated state. Register
+    // when the legacy call unwinds on either path, preserving its result/error.
+    defer {
+        var transaction = Transaction(animation: animation)
+        transaction.addAnimationCompletion(criteria: completionCriteria, completion)
+    }
+    return try withAnimation(animation, body)
 }
 
 public extension Transaction {
