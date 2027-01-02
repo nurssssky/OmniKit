@@ -5,9 +5,14 @@ import Foundation
 // userInfo visible to configured values, nested Decodables, or strategies.
 private let configurationContextKey = "OmniKitFoundation.configuredDecode." + UUID().uuidString
 
-private final class ConfigurationContext<T> {
-    let value: T
-    init(_ value: T) { self.value = value }
+private final class ConfigurationContext<T: DecodableWithConfiguration> {
+    let type: T.Type
+    let configuration: T.DecodingConfiguration
+
+    init(_ type: T.Type, configuration: T.DecodingConfiguration) {
+        self.type = type
+        self.configuration = configuration
+    }
 }
 
 private struct ConfiguredBox<T: DecodableWithConfiguration>: Decodable {
@@ -15,12 +20,12 @@ private struct ConfiguredBox<T: DecodableWithConfiguration>: Decodable {
 
     init(from decoder: Decoder) throws {
         guard let context = Thread.current.threadDictionary[configurationContextKey]
-                as? ConfigurationContext<T.DecodingConfiguration> else {
+                as? ConfigurationContext<T> else {
             throw DecodingError.dataCorrupted(
                 .init(codingPath: decoder.codingPath, debugDescription: "Missing decoding configuration")
             )
         }
-        self.value = try T(from: decoder, configuration: context.value)
+        self.value = try context.type.init(from: decoder, configuration: context.configuration)
     }
 }
 
@@ -42,7 +47,7 @@ public extension JSONDecoder {
         // stack also supports a nested call that uses a different value type.
         let contexts = Thread.current.threadDictionary
         let previous = contexts[configurationContextKey]
-        contexts[configurationContextKey] = ConfigurationContext(configuration)
+        contexts[configurationContextKey] = ConfigurationContext(type, configuration: configuration)
         defer {
             if let previous {
                 contexts[configurationContextKey] = previous

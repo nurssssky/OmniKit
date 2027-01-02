@@ -81,6 +81,16 @@ private struct OptionalProbe: DecodableWithConfiguration {
 
 private final class Token {}
 
+private class BaseProbe: DecodableWithConfiguration {
+    let value: Int
+
+    required init(from decoder: Decoder, configuration: Int) throws {
+        value = try decoder.singleValueContainer().decode(Int.self) + configuration
+    }
+}
+
+private final class ChildProbe: BaseProbe {}
+
 private struct Failing: DecodableWithConfiguration {
     init(from decoder: Decoder, configuration: Token) throws { throw Mismatch("expected configured failure") }
 }
@@ -112,6 +122,12 @@ private struct JSONConfigurationHostTest {
                 let value = try decoder.omniDecode(Probe.self, from: payload, configuration: Settings("outer", decoder))
                 try check(value.tag == "outer" && observe(decoder.userInfo) == observe(info), "caller decoder changed")
             }
+        }
+        test("subclass metatype") {
+            let selected: BaseProbe.Type = ChildProbe.self
+            let result = try JSONDecoder().omniDecode(selected, from: Data("4".utf8), configuration: 3)
+            try check(type(of: result) == ChildProbe.self && result.value == 7,
+                      "configured decoder constructed \(type(of: result)) instead of the selected subclass")
         }
         test("reentrant decode") {
             let decoder = configured([collision: "visible"])
@@ -180,6 +196,6 @@ private struct JSONConfigurationHostTest {
             errors.forEach { print("JSON_CONFIG_HOST_FAIL: \($0)") }
             exit(1)
         }
-        print("JSON_CONFIG_HOST_PASS collision=preserved empty=unchanged nested=isolated strategies=preserved optional=nil,some cleanup=throw,parse concurrent=32")
+        print("JSON_CONFIG_HOST_PASS collision=preserved empty=unchanged nested=isolated strategies=preserved optional=nil,some cleanup=throw,parse concurrent=32 metatype=preserved")
     }
 }
