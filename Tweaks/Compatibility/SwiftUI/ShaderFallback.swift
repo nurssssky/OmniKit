@@ -30,6 +30,34 @@ public struct Shader: Equatable, Sendable {
         public static func _float4(_ x: Float, _ y: Float, _ z: Float, _ w: Float) -> Argument {
             Argument(storage: .float4(SIMD4(x, y, z, w)))
         }
+        // The SDK exposes these conversions as client-emitted conveniences.
+        // Delegate to the existing Float factories so no new provider
+        // exports or argument storage representations are required.
+        @_alwaysEmitIntoClient
+        public static func float<T: BinaryFloatingPoint>(_ x: T) -> Argument {
+            _float(Float(x))
+        }
+
+        @_alwaysEmitIntoClient
+        public static func float2<T: BinaryFloatingPoint>(_ x: T, _ y: T) -> Argument {
+            _float2(Float(x), Float(y))
+        }
+
+        @_alwaysEmitIntoClient
+        public static func float2(_ point: CGPoint) -> Argument {
+            _float2(Float(point.x), Float(point.y))
+        }
+
+        @_alwaysEmitIntoClient
+        public static func float3<T: BinaryFloatingPoint>(_ x: T, _ y: T, _ z: T) -> Argument {
+            _float3(Float(x), Float(y), Float(z))
+        }
+
+        @_alwaysEmitIntoClient
+        public static func float4<T: BinaryFloatingPoint>(_ x: T, _ y: T, _ z: T, _ w: T) -> Argument {
+            _float4(Float(x), Float(y), Float(z), Float(w))
+        }
+
         public static func floatArray(_ array: [Float]) -> Argument { Argument(storage: .floatArray(array)) }
         public static var boundingRect: Argument { Argument(storage: .boundingRect) }
         public static func color(_ color: Color) -> Argument { Argument(storage: .color(color)) }
