@@ -159,11 +159,14 @@ public struct AnchoredRelativeFormatStyle: DiscreteFormatStyle, Codable, Hashabl
         // Keep the former one-second fallback outside proven field sets.
         let supported = allowedFields.count == 1
             || allowedFields.isSubset(of: [.hour, .minute, .second])
+            || allowedFields == [.day, .hour]
         guard supported else { return input.addingTimeInterval(movingDown ? -1 : 1) }
 
-        let towardZero = movingDown ? input > anchor : input < anchor
         guard let current = restrictedComponent(relativeTo: input),
               let currentIndex = Self.orderedFields.firstIndex(where: { $0.1 == current.component }) else { return nil }
+        // A zero label spans the anchor; both of its outer bounds round
+        // away from zero regardless of the starting input's side.
+        let towardZero = current.value != 0 && (movingDown ? input > anchor : input < anchor)
         let fields = Self.orderedFields
         var index = currentIndex
         if towardZero && (current.value == 1 || current.value == -1),
@@ -215,7 +218,80 @@ public struct AnchoredRelativeFormatStyle: DiscreteFormatStyle, Codable, Hashabl
             }
             bound = rounded
         }
-        return towardZero && ((input < anchor) == (bound < anchor)) ? adjacent(bound) : bound
+        let candidate = towardZero && ((input < anchor) == (bound < anchor)) ? adjacent(bound) : bound
+        if allowedFields == [.day, .hour] {
+            return refineDayHourBoundary(for: input, movingDown: movingDown, current: current, candidate: candidate)
+        }
+        return candidate
+    }
+
+    private func refineDayHourBoundary(for input: Date, movingDown: Bool, current: ComponentValue, candidate: Date) -> Date? {
+        func isCurrent(_ date: Date) -> Bool {
+            guard let selected = restrictedComponent(relativeTo: date) else { return false }
+            return selected.component == current.component && selected.value == current.value
+        }
+        // The Calendar-derived bound is correct whenever its immediate
+        // neighbor on the input side still selects the current component.
+        let candidateValue = candidate.timeIntervalSinceReferenceDate
+        guard candidateValue.isFinite, input.timeIntervalSinceReferenceDate.isFinite else { return nil }
+        let inward = Date(timeIntervalSinceReferenceDate: movingDown ? candidateValue.nextUp : candidateValue.nextDown)
+        if (movingDown ? candidate < input : candidate > input), !isCurrent(candidate), isCurrent(inward) {
+            return candidate
+        }
+
+        // A 23/25-hour (or fractional-hour) civil day or ambiguous local
+        // time may make adding one day to the anchor differ from counting a
+        // day backward from the input. The mixed day/hour selector can
+        // first display a day before or after rounding to a whole hour.
+        // On this handoff, the anchor is a known distinct hour:0.
+        let edge: Date
+        if current.component == .day && (current.value == 1 || current.value == -1)
+            && (movingDown ? input > anchor : input < anchor) {
+            edge = anchor
+        } else if (movingDown ? candidate < input : candidate > input),
+                  !isCurrent(candidate) {
+            // Within an hour interval, a day promotion can precede
+            // the predicted half-hour boundary.
+            edge = candidate
+        } else {
+            // Exactly represented calendar bounds can differ by one
+            // conversion step. Probe beyond the candidate within one
+            // integer-second rounding interval.
+            let farther = candidate.addingTimeInterval(movingDown ? -1 : 1)
+            guard (movingDown ? farther < input : farther > input), !isCurrent(farther) else {
+                // Calendar may not supply a usable ordered bracket at
+                // its representational limits. Retain the conservative
+                // stepping behavior rather than claiming an exact bound.
+                let fallback = input.addingTimeInterval(movingDown ? -1 : 1)
+                return (movingDown ? fallback < input : fallback > input) ? fallback : nil
+            }
+            edge = farther
+        }
+        guard edge.timeIntervalSinceReferenceDate.isFinite,
+              (movingDown ? edge < input : edge > input), !isCurrent(edge) else { return nil }
+        // The day/hour transition is ordered from hour:0 through the
+        // elapsed hour counts then aligned civil day counts. Bisect its
+        // changed/unchanged bracket in ordered binary64 bit space. The
+        // sign-aware key orders finite Date values, and takes at most 64
+        // probes even when the interval crosses the reference epoch or
+        // covers a very wide range of floating-point exponents.
+        let signBit = UInt64(1) << 63
+        func key(_ date: Date) -> UInt64 {
+            let bits = date.timeIntervalSinceReferenceDate.bitPattern
+            return bits & signBit != 0 ? ~bits : bits ^ signBit
+        }
+        func date(_ key: UInt64) -> Date {
+            let bits = key & signBit != 0 ? key ^ signBit : ~key
+            return Date(timeIntervalSinceReferenceDate: Double(bitPattern: bits))
+        }
+        var same = key(input)
+        var changed = key(edge)
+        while movingDown ? (same - changed > 1) : (changed - same > 1) {
+            let lo = min(same, changed), hi = max(same, changed)
+            let mid = lo + (hi - lo) / 2
+            if isCurrent(date(mid)) { same = mid } else { changed = mid }
+        }
+        return date(changed)
     }
 
     public func discreteInput(before input: Date) -> Date? { discreteBoundary(for: input, movingDown: true) }

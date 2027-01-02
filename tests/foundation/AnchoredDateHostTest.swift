@@ -243,6 +243,144 @@ struct AnchoredDateHostTest {
                 }
             }
         }
+        // A displayed zero can be entered from either side of the
+        // anchor. Neither outer boundary counts toward zero, even when
+        // getting there crosses the anchor. The old rounding path added
+        // a second to the opposite outer boundary.
+        for (fields, tie): (Set<Field>, Double) in [
+            ([.hour], 1799.5), ([.minute], 29.5),
+            ([.day, .hour], 1799.5)
+        ] {
+            let style = AnchoredRelativeFormatStyle(anchor: noon, allowedFields: fields, calendar: utc)
+            let lower = at(-tie), upper = at(tie)
+            for input in [adj(lower, down: false), noon, adj(upper, down: true)] {
+                check(style.discreteInput(before: input) == lower, "zero's lower boundary independent of input side")
+                check(style.discreteInput(after: input) == upper, "zero's upper boundary independent of input side")
+                check(style.format(adj(lower, down: false)) == style.format(input)
+                      && style.format(adj(upper, down: true)) == style.format(input),
+                      "zero's adjacent interior outputs")
+            }
+        }
+
+        // Hour/day handoff goldens. For a full 23/24/25 elapsed-hour
+        // civil day the rounded hour can promote half an hour early.
+        // A 23.5h or 24.5h day is not an integer multiple of an hour.
+        // In the fall overlap the first 01:45 and second 01:45 are
+        // distinct instants; in the spring gap, 02:45 the previous
+        // day can encounter a missing wall-clock counterpart.
+        // Expected elapsed thresholds are given in seconds before the
+        // half-second anchor-relative reference rounding adjustment.
+        let firstFall = when(2021, 11, 7, 8, 45, using: utc)
+        let secondFall = when(2021, 11, 7, 9, 45, using: utc)
+        let springGap = when(2021, 3, 13, 2, 45, using: pacific)
+        let springFirst = when(2021, 3, 14, 3, using: pacific)
+        let dayHourCases: [(Date, Calendar, String, Double, Int, Double, Int)] = [
+            (noon.addingTimeInterval(0.125), utc, "UTC fractional", 84600, 23, 84600, 23),
+            (dstEnd, pacific, "spring 23h past", 81000, 22, 84600, 23),
+            (dstStart, pacific, "spring 23h future", 84600, 23, 81000, 22),
+            (fallEnd, pacific, "fall 25h past", 88200, 24, 84600, 23),
+            (fallStart, pacific, "fall 25h future", 84600, 23, 88200, 24),
+            (when(2021, 10, 2, using: lordHowe), lordHowe, "30-minute spring", 84600, 23, 84600, 23),
+            (when(2021, 4, 3, using: lordHowe), lordHowe, "30-minute fall", 84600, 23, 88200, 24),
+            (firstFall, pacific, "first repeated 01:45", 84600, 23, 87300, 24),
+            (secondFall, pacific, "second repeated 01:45", 88200, 24, 84600, 23),
+            (springGap, pacific, "nonexistent next-day counterpart", 84600, 23, 83700, 23),
+            (springFirst, pacific, "first post-gap instant", 81000, 22, 81000, 22)
+        ]
+        for (target, cal, label, past, lastPastHour, future, lastFutureHour) in dayHourCases {
+            let style = AnchoredRelativeFormatStyle(anchor: target, allowedFields: [.day, .hour], calendar: cal)
+            for (sign, threshold, lastHour) in [(-1, past, lastPastHour), (1, future, lastFutureHour)] {
+                let tie = target.addingTimeInterval(Double(sign) * (threshold - 0.5))
+                let inside = adj(tie, down: sign > 0)
+                let detail = "day/hour \(label) direction \(sign)"
+                check(style.format(tie) == "day:\(-sign)", detail + " first day")
+                check(style.format(inside) == "hour:\(-sign * lastHour)", detail + " last hour")
+                let fromHour = sign > 0 ? style.discreteInput(after: inside) : style.discreteInput(before: inside)
+                let fromDay = sign > 0 ? style.discreteInput(before: tie) : style.discreteInput(after: tie)
+                check(fromHour == tie, detail + " hour to day")
+                check(fromDay == inside, detail + " day to hour")
+            }
+
+            // Sweep a closed six-day window. Independently bracket every
+            // component transition by sampling at 10-minute intervals,
+            // then narrow that local bracket to adjacent representable
+            // Date values. Validate both directions from the first/last
+            // and middle of each complete constant-output interval.
+            // This oracle uses the formatter spy's selected components,
+            // never a value returned by discreteInput.
+            let start = target.addingTimeInterval(-3 * 86400)
+            let end = target.addingTimeInterval(3 * 86400)
+            var changes: [(date: Date, output: String)] = [(start, style.format(start))]
+            var lastSample = start
+            while lastSample < end {
+                let sample = lastSample.addingTimeInterval(600)
+                let output = style.format(sample)
+                if output != changes.last!.output {
+                    var lo = lastSample.timeIntervalSinceReferenceDate
+                    var hi = sample.timeIntervalSinceReferenceDate
+                    while lo.nextUp < hi {
+                        let mid = lo + (hi - lo) * 0.5
+                        if mid == lo || mid == hi { break }
+                        if style.format(Date(timeIntervalSinceReferenceDate: mid)) == changes.last!.output {
+                            lo = mid
+                        } else {
+                            hi = mid
+                        }
+                    }
+                    changes.append((Date(timeIntervalSinceReferenceDate: hi), output))
+                }
+                lastSample = sample
+            }
+            check(changes.count >= 50, label + " complete day/hour sweep")
+            for index in 1..<(changes.count - 1) {
+                let lower = changes[index].date
+                let upper = changes[index + 1].date
+                let before = adj(lower, down: true)
+                let last = adj(upper, down: true)
+                for sample in [lower, last, lower.addingTimeInterval(upper.timeIntervalSince(lower) * 0.5)] {
+                    check(style.discreteInput(before: sample) == before, label + " sweep previous neighbor")
+                    check(style.discreteInput(after: sample) == upper, label + " sweep next neighbor")
+                }
+            }
+        }
+
+        // Near Date's reference epoch, a difference from an offset
+        // anchor can round away many representable near-zero values.
+        // On both sides, refine without a time epsilon or pathological
+        // arithmetic-midpoint iterations through subnormal values.
+        for anchorSeconds in [-1799.5, 1799.5] {
+            let target = Date(timeIntervalSinceReferenceDate: anchorSeconds)
+            let style = AnchoredRelativeFormatStyle(anchor: target, allowedFields: [.day, .hour], calendar: utc)
+            let movingDown = anchorSeconds > 0
+            let bound = movingDown ? style.discreteInput(before: target) : style.discreteInput(after: target)
+            if let bound = bound {
+                check(abs(bound.timeIntervalSinceReferenceDate) < 1e-9, "epoch-near boundary")
+                check(style.format(bound) != style.format(target), "epoch-near changed value")
+                check(style.format(adj(bound, down: !movingDown)) == style.format(target), "epoch-near unchanged neighbor")
+            } else {
+                check(false, "epoch-near boundary exists")
+            }
+        }
+        // Foundation's documented distant dates are still finite. A
+        // bracket must terminate in both directions when its values are
+        // large (and Calendar still provides distinct components).
+        for target in [Date.distantPast.addingTimeInterval(2 * 86400),
+                       Date.distantFuture.addingTimeInterval(-2 * 86400)] {
+            let style = AnchoredRelativeFormatStyle(anchor: target, allowedFields: [.day, .hour], calendar: utc)
+            for offset in [-86400.0, -1800, 0, 1800, 86400] {
+                let input = target.addingTimeInterval(offset)
+                for movingDown in [false, true] {
+                    let bound = movingDown ? style.discreteInput(before: input) : style.discreteInput(after: input)
+                    if let bound = bound {
+                        check(bound.timeIntervalSinceReferenceDate.isFinite && (movingDown ? bound < input : bound > input),
+                              "distant finite boundary progresses")
+                        check(style.format(bound) != style.format(input), "distant changed value")
+                        check(style.format(adj(bound, down: !movingDown)) == style.format(input), "distant unchanged neighbor")
+                    } else { check(false, "distant finite boundary exists") }
+                }
+            }
+        }
+
         // Fixed civil boundaries for the singleton year, month and week.
         var monday = utc
         monday.firstWeekday = 2
