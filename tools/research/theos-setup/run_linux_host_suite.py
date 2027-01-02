@@ -19,7 +19,7 @@ SUITES = {
         "anchored-date", "json-configuration", "url-empty-scheme", "url-ports",
     ),
     "swiftui": (
-        "animation-math", "container-margins-safearea", "default-scroll-anchor-role",
+        "animation-math", "color-mix", "container-margins-safearea", "default-scroll-anchor-role",
         "keypress-characters", "keypress-sequence-batches", "keypress-sequence",
         "mesh-projection", "mesh-rasterizer", "navigation-item-binding", "phase-playback",
         "presentation-proposal", "presentation-size-ownership", "scroll-initial-delivery",
