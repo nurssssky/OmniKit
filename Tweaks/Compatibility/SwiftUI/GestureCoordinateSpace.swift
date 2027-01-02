@@ -15,11 +15,16 @@ final class GestureSpace {
             var parent = marker?.superview
             while let view = parent {
                 if let candidate = view as? UIScrollView {
-                    switch scroll.axis {
-                    case nil: return candidate
-                    case .horizontal where candidate.alwaysBounceHorizontal || candidate.contentSize.width > candidate.bounds.width:
+                    // Raw content size alone can select the wrong ancestor:
+                    // adjusted insets contribute to the available scroll range.
+                    guard let axis = scroll.axis else { return candidate }
+                    let inset = candidate.adjustedContentInset
+                    switch axis {
+                    case .horizontal where candidate.alwaysBounceHorizontal ||
+                        candidate.contentSize.width + inset.left + inset.right > candidate.bounds.width:
                         return candidate
-                    case .vertical where candidate.alwaysBounceVertical || candidate.contentSize.height > candidate.bounds.height:
+                    case .vertical where candidate.alwaysBounceVertical ||
+                        candidate.contentSize.height + inset.top + inset.bottom > candidate.bounds.height:
                         return candidate
                     default: break
                     }
