@@ -35,9 +35,25 @@ public struct ScrollTransitionConfiguration {
 
         public func interpolated(towards other: Self, amount: Double) -> Self {
             let t = min(1, max(0, amount))
-            return Self(item: item + (other.item - item) * t,
-                        viewport: viewport + (other.viewport - viewport) * t,
-                        points: points + (other.points - points) * t)
+            // The documented endpoints are the two original thresholds.
+            if t == 0 { return self }
+            if t == 1 { return other }
+            func interpolate(_ a: Double, _ b: Double) -> Double {
+                if a.isFinite && b.isFinite {
+                    if a.sign != b.sign {
+                        // Opposite finite insets can have a nonfinite
+                        // difference. Weighted endpoints cannot overflow.
+                        return a * (1 - t) + b * t
+                    }
+                    // Same-sign differences are finite; start at the
+                    // nearer endpoint to reduce cancellation near t == 1.
+                    return t <= 0.5 ? a + (b - a) * t : b + (a - b) * (1 - t)
+                }
+                return a + (b - a) * t
+            }
+            return Self(item: interpolate(item, other.item),
+                        viewport: interpolate(viewport, other.viewport),
+                        points: interpolate(points, other.points))
         }
 
         public func inset(by distance: Double) -> Self {

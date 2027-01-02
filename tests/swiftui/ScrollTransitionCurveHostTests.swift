@@ -8,10 +8,13 @@ struct ScrollTransitionCurveHostTests {
                     item: Double = 80, viewport: Double = 100) -> Double {
             edgeWeight(configuration, distance: distance, item: item, viewport: viewport)
         }
+        var assertions = 0, failures = 0
         func check(_ actual: Double, _ expected: Double, _ label: String) {
+            assertions += 1
             guard actual.isFinite, abs(actual - expected) < 1e-6 else {
+                failures += 1
                 print("SCROLL_TRANSITION_CURVE_FAIL \(label): got \(actual), expected \(expected)")
-                exit(1)
+                return
             }
         }
         let easeIn = Configuration.interactive(timingCurve: .easeIn)
@@ -48,6 +51,45 @@ struct ScrollTransitionCurveHostTests {
         check(weight(.identity, 0), 0, "identity mode")
         check(weight(.animated, 40), 1, "animated before threshold")
         check(weight(.animated, 80), 0, "animated threshold")
-        print("SCROLL_TRANSITION_CURVE_HOST_PASS easeIn=0.684643 easeOut=0.315357 forward=custom boundaries=unchanged linear=unchanged")
+
+        // Interpolation's exact endpoint must be the threshold being
+        // approached, even when intermediate arithmetic loses its inset.
+        // Test the threshold in an ordinary 80-point item/100-point viewport.
+        let far = Configuration.Threshold.hidden.inset(by: 1e16)
+        let near = Configuration.Threshold.hidden.inset(by: 1)
+        check(weight(linear.threshold(far.interpolated(towards: near, amount: 0.0)), 45),
+              weight(linear.threshold(far), 45), "large inset, exact source")
+        check(weight(linear.threshold(far.interpolated(towards: near, amount: 1.0)), 0.5),
+              0.5, "large inset, exact destination")
+        check(weight(linear.threshold(near.interpolated(towards: far, amount: 0.0)), 0.5),
+              0.5, "small inset, exact source")
+        check(weight(linear.threshold(far.interpolated(towards: near, amount: 2.0)), 0.5),
+              0.5, "clamped destination")
+
+        // Opposite finite insets can have an unrepresentably large
+        // difference, even though their convex combination is finite.
+        let positive = Configuration.Threshold.visible(0.5).inset(by: 1e308)
+        let negative = Configuration.Threshold.visible(0.5).inset(by: -1e308)
+        for (from, to) in [(positive, negative), (negative, positive)] {
+            check(weight(linear.threshold(from.interpolated(towards: to, amount: 0.5)), 20),
+                  0.5, "opposite finite insets midpoint")
+            check(weight(linear.threshold(from.interpolated(towards: to, amount: 0.0)), 20),
+                  weight(linear.threshold(from), 20), "opposite finite insets source")
+            check(weight(linear.threshold(from.interpolated(towards: to, amount: 1.0)), 20),
+                  weight(linear.threshold(to), 20), "opposite finite insets destination")
+        }
+
+        // Existing ordinary threshold interpolation must retain its meaning
+        // after changing the implementation of the arithmetic.
+        let ordinary = Configuration.Threshold.hidden.interpolated(towards: .centered, amount: 0.5)
+        check(weight(linear.threshold(ordinary), 22.5), 0.5, "ordinary centered interpolation")
+        check(weight(linear.threshold(ordinary), 30, item: 120, viewport: 120), 0.5,
+              "interpolation adapts to viewport and item resize")
+
+        guard failures == 0 else {
+            print("SCROLL_TRANSITION_CURVE_HOST_FAIL failures=\(failures)/\(assertions)")
+            exit(1)
+        }
+        print("SCROLL_TRANSITION_CURVE_HOST_PASS easeIn=0.684643 easeOut=0.315357 forward=custom boundaries=unchanged linear=unchanged interpolation=endpoints+finite assertions=\(assertions)")
     }
 }
