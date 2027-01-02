@@ -24,18 +24,32 @@ final class ScrollPhaseIdleConfirmation {
 
     func replace(_ action: @escaping @MainActor () -> Void) {
         guard pending != nil else { return }
+        let previous = latest
         latest = action
+        withExtendedLifetime(previous) {}
     }
 
-    func cancel() {
+    // Keep the old callback alive across the property write. Its captures'
+    // deinitializers can synchronously schedule a newer confirmation.
+    private func takePending() -> (@MainActor () -> Void)? {
+        let previous = latest
+        generation &+= 1
         pending?.cancel()
         pending = nil
         latest = nil
-        generation &+= 1
+        return previous
+    }
+
+    func cancel() {
+        let previous = takePending()
+        withExtendedLifetime(previous) {}
     }
 
     func schedule(_ action: @escaping @MainActor () -> Void) {
-        cancel()
+        let previous = takePending()
+        // Release only after the new work item is fully registered; a
+        // reentrant observation then supersedes it, not the other way round.
+        defer { withExtendedLifetime(previous) {} }
         latest = action
         let token = generation
         let work = DispatchWorkItem { [weak self] in

@@ -22,7 +22,11 @@ private final class ManualPhaseScheduler {
     }
 }
 
-private final class CallbackCapture {}
+private final class CallbackCapture {
+    private let onRelease: () -> Void
+    init(_ onRelease: @escaping () -> Void = {}) { self.onRelease = onRelease }
+    deinit { onRelease() }
+}
 
 @main
 struct ScrollPhaseIdleConfirmationHost {
@@ -113,6 +117,31 @@ struct ScrollPhaseIdleConfirmationHost {
         deliveredWork.perform()
         precondition(weakDeliveredCapture == nil && !confirmation.isPending)
         precondition(scheduler.entries.isEmpty)
-        print("SCROLL_PHASE_IDLE_HOST_PASS debounce=0.08 replacement=fresh cancel=inert supersede=latest reentrant=ok detach=weak captures=released")
+        // A superseded callback may own an object whose deinit schedules a new
+        // observation. Its deadline and generation must survive the outer call.
+        for operation in ["cancel", "schedule", "replace"] {
+            var received: [String] = []
+            var captured: CallbackCapture? = CallbackCapture {
+                confirmation.schedule { received.append("newest") }
+            }
+            weak var weakCaptured = captured
+            confirmation.schedule { [captured] in
+                withExtendedLifetime(captured) { received.append("obsolete") }
+            }
+            captured = nil
+            let original = scheduler.next()
+            switch operation {
+            case "cancel": confirmation.cancel()
+            case "schedule": confirmation.schedule { received.append("outer") }
+            default: confirmation.replace { received.append("outer") }
+            }
+            precondition(weakCaptured == nil && confirmation.isPending)
+            precondition(scheduler.entries.count == (operation == "schedule" ? 2 : 1))
+            original.perform()
+            while !scheduler.entries.isEmpty { scheduler.next().perform() }
+            precondition(received == ["newest"] && !confirmation.isPending,
+                         "capture release during \(operation) must preserve newest observation")
+        }
+        print("SCROLL_PHASE_IDLE_HOST_PASS debounce=0.08 replacement=fresh cancel=inert supersede=latest reentrant=ok detach=weak captures=released deinitReentry=preserved")
     }
 }
