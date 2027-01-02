@@ -46,6 +46,7 @@ public struct KeyPress: CustomDebugStringConvertible, @unchecked Sendable {
         case .keyboardSpacebar: key = .space
         case .keyboardDeleteOrBackspace: key = .delete
         case .keyboardDeleteForward: key = .deleteForward
+        case .keyboardClear: key = .clear
         case .keyboardHome: key = .home
         case .keyboardEnd: key = .end
         case .keyboardPageUp: key = .pageUp
