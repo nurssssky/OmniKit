@@ -39,3 +39,16 @@ PY
     "$source_dir/ScrollPositionType.swift" "$here/ScrollPositionEdgePersistenceTest.swift" \
     -o "$work/ScrollPositionEdgePersistenceTest"
 "$work/ScrollPositionEdgePersistenceTest"
+
+# Build the same provider source as a separate module. A client importing
+# this module must be able to omit each documented idType argument.
+"$compiler" -module-cache-path "$work/cache" -I "$work" -L "$work" -lSwiftUI -lUIKit \
+    -Xlinker -rpath -Xlinker "$work" -O -parse-as-library \
+    -module-name ScrollPositionHostProvider -emit-library -emit-module \
+    -emit-module-path "$work/ScrollPositionHostProvider.swiftmodule" \
+    "$here/ScrollPositionEdgeHostAttachmentStandin.swift" "$work/ScrollOffsetLimits.swift" \
+    "$source_dir/ScrollPositionType.swift" -o "$work/libScrollPositionHostProvider.so"
+"$compiler" -module-cache-path "$work/cache" -I "$work" -L "$work" \
+    -lScrollPositionHostProvider -lSwiftUI -lUIKit -Xlinker -rpath -Xlinker "$work" \
+    -parse-as-library "$here/ScrollPositionDefaultsClient.swift" -o "$work/ScrollPositionDefaultsClient"
+"$work/ScrollPositionDefaultsClient"

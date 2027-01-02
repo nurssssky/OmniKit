@@ -19,7 +19,7 @@ public struct ScrollPosition: Equatable, Sendable {
         return CGPoint(x: x ?? 0, y: y ?? 0)
     }
 
-    public init<ID: Hashable & Sendable>(idType: ID.Type) {
+    public init<ID: Hashable & Sendable>(idType: ID.Type = Never.self) {
         self.idType = ObjectIdentifier(idType)
     }
 
@@ -28,27 +28,27 @@ public struct ScrollPosition: Equatable, Sendable {
         scrollTo(id: id, anchor: anchor)
     }
 
-    public init<ID: Hashable & Sendable>(idType: ID.Type, edge: Edge) {
+    public init<ID: Hashable & Sendable>(idType: ID.Type = Never.self, edge: Edge) {
         self.init(idType: idType)
         self.edge = edge
     }
 
-    public init<ID: Hashable & Sendable>(idType: ID.Type, point: CGPoint) {
+    public init<ID: Hashable & Sendable>(idType: ID.Type = Never.self, point: CGPoint) {
         self.init(idType: idType, x: point.x, y: point.y)
     }
 
-    public init<ID: Hashable & Sendable>(idType: ID.Type, x: CGFloat, y: CGFloat) {
+    public init<ID: Hashable & Sendable>(idType: ID.Type = Never.self, x: CGFloat, y: CGFloat) {
         self.init(idType: idType)
         self.x = x
         self.y = y
     }
 
-    public init<ID: Hashable & Sendable>(idType: ID.Type, x: CGFloat) {
+    public init<ID: Hashable & Sendable>(idType: ID.Type = Never.self, x: CGFloat) {
         self.init(idType: idType)
         self.x = x
     }
 
-    public init<ID: Hashable & Sendable>(idType: ID.Type, y: CGFloat) {
+    public init<ID: Hashable & Sendable>(idType: ID.Type = Never.self, y: CGFloat) {
         self.init(idType: idType)
         self.y = y
     }
