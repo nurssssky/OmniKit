@@ -12,6 +12,33 @@ public struct Spring: Hashable, Sendable {
         self.init(response: duration, dampingRatio: ratio)
     }
 
+    // The named presets add their documented base bounce to the caller's
+    // adjustment. Keep them client-emitted: only the existing duration/bounce
+    // initializer is needed in the backport library.
+    @_alwaysEmitIntoClient
+    public static var smooth: Spring { smooth() }
+
+    @_alwaysEmitIntoClient
+    public static func smooth(duration: TimeInterval = 0.5, extraBounce: Double = 0) -> Spring {
+        Spring(duration: duration, bounce: extraBounce)
+    }
+
+    @_alwaysEmitIntoClient
+    public static var snappy: Spring { snappy() }
+
+    @_alwaysEmitIntoClient
+    public static func snappy(duration: TimeInterval = 0.5, extraBounce: Double = 0) -> Spring {
+        Spring(duration: duration, bounce: 0.15 + extraBounce)
+    }
+
+    @_alwaysEmitIntoClient
+    public static var bouncy: Spring { bouncy() }
+
+    @_alwaysEmitIntoClient
+    public static func bouncy(duration: TimeInterval = 0.5, extraBounce: Double = 0) -> Spring {
+        Spring(duration: duration, bounce: 0.3 + extraBounce)
+    }
+
     public init(response: Double, dampingRatio: Double) {
         let frequency = 2 * Double.pi / max(response, 1e-6)
         self.init(mass: 1, stiffness: frequency * frequency,

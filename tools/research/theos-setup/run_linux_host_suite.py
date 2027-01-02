@@ -25,7 +25,7 @@ SUITES = {
         "mesh-api", "mesh-projection", "mesh-rasterizer", "navigation-item-binding", "phase-playback",
         "presentation-layout", "presentation-proposal", "presentation-size-ownership", "scroll-geometry-values", "scroll-initial-delivery",
         "scroll-phase-idle", "scroll-phase-values", "scroll-position-edge", "scroll-target-container", "scroll-target-factories",
-        "scroll-transition-curve", "scroll-visibility", "symbols-replacement", "text-display-padding",
+        "scroll-transition-curve", "scroll-visibility", "spring-presets", "symbols-replacement", "text-display-padding",
         "text-line-equality", "text-renderer-defaults", "text-truncation", "textselection", "view-aligned-axis",
     ),
 }
