@@ -34,6 +34,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Compile owner sources to relocatable arm64 objects
+        shell: bash
         run: |
           xcodebuild -version | tee "$RUNNER_TEMP/owner-xcode-version.txt"
           grep -Fxq 'Xcode ${{ matrix.xcode }}' "$RUNNER_TEMP/owner-xcode-version.txt"

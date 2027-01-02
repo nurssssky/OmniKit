@@ -251,9 +251,15 @@ private struct TextPixels: Equatable {
     private func hasInk(_ i: Int) -> Bool { min(rgba[i], min(rgba[i + 1], rgba[i + 2])) < 225 }
     var ink: Int { stride(from: 0, to: rgba.count, by: 4).filter(hasInk).count }
     var darkness: Double {
-        stride(from: 0, to: rgba.count, by: 4).reduce(0) {
-            $0 + 255 - Double(min(rgba[$1], min(rgba[$1 + 1], rgba[$1 + 2])))
+        // Explicit intermediate types avoid Xcode 16.4's constraint solver
+        // timing out on the nested generic reduce/min expression.
+        var total: Double = 0
+        for i in stride(from: 0, to: rgba.count, by: 4) {
+            let gb: UInt8 = min(rgba[i + 1], rgba[i + 2])
+            let darkest: UInt8 = min(rgba[i], gb)
+            total = total + 255 - Double(darkest)
         }
+        return total
     }
 
     func overlap(_ other: Self) -> Int {
@@ -270,10 +276,14 @@ private struct TextPixels: Equatable {
 
     func colorPixels(_ primary: Int) -> Int {
         let a = (primary + 1) % 3, b = (primary + 2) % 3
-        return stride(from: 0, to: rgba.count, by: 4).filter {
-            Int(rgba[$0 + primary]) >= Int(rgba[$0 + a]) + 35 &&
-                Int(rgba[$0 + primary]) >= Int(rgba[$0 + b]) + 35
-        }.count
+        var count = 0
+        for i in stride(from: 0, to: rgba.count, by: 4) {
+            let value = Int(rgba[i + primary])
+            let first = Int(rgba[i + a])
+            let second = Int(rgba[i + b])
+            if value >= first + 35 && value >= second + 35 { count += 1 }
+        }
+        return count
     }
 }
 
