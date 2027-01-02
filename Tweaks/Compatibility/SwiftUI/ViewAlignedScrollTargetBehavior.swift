@@ -82,3 +82,25 @@ public struct ViewAlignedScrollTargetBehavior: ScrollTargetBehavior {
         return positions[max(start - limit, min(start + limit, index))]
     }
 }
+
+public extension ScrollTargetBehavior where Self == ViewAlignedScrollTargetBehavior {
+    // Keep these declarative conveniences client-emitted, like the public
+    // SwiftUI factories, and reuse the existing behavior initializers.
+    @_alwaysEmitIntoClient
+    static var viewAligned: ViewAlignedScrollTargetBehavior { .init() }
+
+    @_alwaysEmitIntoClient
+    static func viewAligned(limitBehavior: ViewAlignedScrollTargetBehavior.LimitBehavior) -> Self {
+        .init(limitBehavior: limitBehavior)
+    }
+
+    @_alwaysEmitIntoClient
+    static func viewAligned(anchor: UnitPoint?) -> Self {
+        .init(anchor: anchor)
+    }
+
+    @_alwaysEmitIntoClient
+    static func viewAligned(limitBehavior: ViewAlignedScrollTargetBehavior.LimitBehavior, anchor: UnitPoint?) -> Self {
+        .init(limitBehavior: limitBehavior, anchor: anchor)
+    }
+}
