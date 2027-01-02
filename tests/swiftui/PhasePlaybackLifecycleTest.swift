@@ -23,6 +23,25 @@ private final class FakeQueue {
     func run(_ index: Int) { jobs[index].callback() }
 }
 
+// The Schedule abstraction returns an owned cancellation handle. A handle
+// can release arbitrary scheduler resources on deinit, including code which
+// reenters the playback. Test completion (not cancellation) of that handle.
+private final class ReenteringHandle {
+    private let release: () -> Void
+    init(_ release: @escaping () -> Void) { self.release = release }
+    deinit { release() }
+}
+private final class ReleaseQueue {
+    var jobs: [() -> Void] = []
+    var onFirstRelease: () -> Void = {}
+    func schedule(_ delay: TimeInterval, _ callback: @escaping () -> Void) -> () -> Void {
+        let handle = ReenteringHandle(jobs.isEmpty ? onFirstRelease : {})
+        jobs.append(callback)
+        return { withExtendedLifetime(handle) {} }
+    }
+    func run(_ index: Int) { jobs[index]() }
+}
+
 @main
 struct PhasePlaybackLifecycleTest {
     static func main() {
@@ -144,6 +163,32 @@ struct PhasePlaybackLifecycleTest {
         precondition(sync.cancelled == [0, 1])
         sync.run(1)
         precondition(synced.index == 1)
+
+        // Completing a job releases its cancellation handle. If that
+        // release starts a newer playback, the completed job must not
+        // access state while it is under mutation or invoke stale animation.
+        let releaseQueue = ReleaseQueue()
+        let released = PhasePlayback(schedule: releaseQueue.schedule)
+        var releases = 0
+        var releaseOld: [Int] = []
+        var releaseFresh: [Int] = []
+        releaseQueue.onFirstRelease = { [weak released] in
+            releases += 1
+            released?.play(count: 2, repeating: false) { releaseFresh.append($0); return nil }
+        }
+        released.play(count: 3, repeating: true) { releaseOld.append($0); return nil }
+        releaseQueue.run(0)
+        guard releases == 1 && released.index == 0 && releaseOld.isEmpty &&
+            releaseQueue.jobs.count == 2 else {
+            print("PHASE_COMPLETED_HANDLE_FAIL releases=\(releases) index=\(released.index) stale=\(releaseOld) jobs=\(releaseQueue.jobs.count)")
+            exit(1)
+        }
+        releaseQueue.run(1)
+        precondition(released.index == 1 && releaseFresh == [1])
+        releaseQueue.run(2)
+        precondition(released.index == 0 && releaseFresh == [1, 0] && releaseOld.isEmpty)
+        releaseQueue.run(0)
+        precondition(releases == 1 && releaseQueue.jobs.count == 3)
 
         // Queue storage must not retain an already-detached owner.
         let detachedQueue = FakeQueue()

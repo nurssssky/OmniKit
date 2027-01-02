@@ -92,7 +92,15 @@ final class PhasePlayback: ObservableObject {
         let cancel = schedule(delay) { [weak self] in
             guard let self, self.generation == token, self.pendingTicket == ticket else { return }
             self.pendingTicket = nil
-            self.cancelPending = nil
+            // A completed handle may release scheduler captures that reenter
+            // playback. Release it outside the property mutation, and check
+            // ownership again before invoking the animation factory.
+            do {
+                let completed = self.cancelPending
+                self.cancelPending = nil
+                withExtendedLifetime(completed) {}
+            }
+            guard self.generation == token else { return }
             let next = (self.index + 1) % count
             let transition = animation(next)
             guard self.generation == token else { return }
