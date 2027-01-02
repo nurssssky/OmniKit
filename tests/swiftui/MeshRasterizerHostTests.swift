@@ -196,6 +196,56 @@ struct MeshRasterizerHostTests {
         check(crop.pixel(20, 64), [0, 0, 0, 0], tolerance: 0)
         check(crop.pixel(100, 64), [255, 0, 0, 255], tolerance: 0)
 
+        // Every finite rectangle below reaches an ordinary, in-view right
+        // or bottom edge. Clipping a rectangle cannot erase its visible
+        // area merely because the opposite edge is very far offscreen.
+        var offscreenFailures = 0
+        var offscreenCases = 0
+        func checkRectangle(minimum: Float, maximum: Float, transpose: Bool,
+                            visible: (Float) -> Bool) {
+            var positions: [SIMD2<Float>] = [[minimum,0], [maximum,0], [minimum,1], [maximum,1]]
+            if transpose { positions = positions.map { SIMD2($0.y, $0.x) } }
+            // Explicit endpoint-coincident controls define monotonic
+            // cubics along the same four straight rectangle edges.
+            let controls = positions.map {
+                MeshGradient.BezierPoint(position: $0, leadingControlPoint: $0, topControlPoint: $0,
+                                         trailingControlPoint: $0, bottomControlPoint: $0)
+            }
+            for (name, locations) in [("points", MeshGradient.Locations.points(positions)),
+                                      ("bezier", .bezierPoints(controls))] {
+                offscreenCases += 1
+                let mesh = MeshGradient(width: 2, height: 2, locations: locations,
+                                        colors: Array(repeating: red, count: 4))
+                let image = rendered(mesh, "oversized rectangle")
+                var incorrect = 0
+                for y in 0..<128 {
+                    for x in 0..<128 {
+                        let center = (Float(transpose ? y : x) + 0.5) / 128
+                        if image.pixel(x, y) != (visible(center) ? [255,0,0,255] : [0,0,0,0]) {
+                            incorrect += 1
+                        }
+                    }
+                }
+                if incorrect > 0 {
+                    offscreenFailures += 1
+                    print("oversized mismatch \(name) [\(minimum),\(maximum)] transpose=\(transpose) count=\(incorrect)")
+                }
+            }
+        }
+        let extrema = Float.greatestFiniteMagnitude
+        for transpose in [false, true] {
+            for far in [Float(2), Float(1e8), extrema] {
+                for edge: Float in [0.5, 1] {
+                    checkRectangle(minimum: -far, maximum: edge, transpose: transpose) { $0 <= edge }
+                    checkRectangle(minimum: 1 - edge, maximum: far, transpose: transpose) { $0 >= 1 - edge }
+                }
+            }
+            // Opposite finite extrema give a finite convex interpolated
+            // coordinate even though their Float difference is infinite.
+            checkRectangle(minimum: -extrema, maximum: extrema, transpose: transpose) { _ in true }
+        }
+        require(offscreenFailures == 0, "oversized finite geometry failures=\(offscreenFailures)")
+
         var curved = points.map { point in
             MeshGradient.BezierPoint(position: point, leadingControlPoint: point - [1.0/3,0],
                                      topControlPoint: point - [0,1.0/3], trailingControlPoint: point + [1.0/3,0],
@@ -237,6 +287,6 @@ struct MeshRasterizerHostTests {
         let emptyFold = MeshGradient(width: 64, height: 64, locations: .points(narrowFolds),
                                      colors: Array(repeating: red, count: narrowFolds.count))
         require(emptyFold.image(in: EnvironmentValues()) == nil, "empty diagonal folds bypassed the row budget")
-        print("MESH_SAMPLE_BUDGET_HOST_PASS dense=2x2048,2048x2 full=2x16384 corners=4 smooth=1 cropped=1 curved=1 seams=covered folded=bounded skewed=4x16384 skewed_ramp=16384 empty=3 row_budget=bounded")
+        print("MESH_SAMPLE_BUDGET_HOST_PASS dense=2x2048,2048x2 full=2x16384 corners=4 smooth=1 cropped=1 curved=1 seams=covered folded=bounded skewed=4x16384 skewed_ramp=16384 empty=3 row_budget=bounded oversized=\(offscreenCases)x16384")
     }
 }

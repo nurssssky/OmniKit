@@ -2,12 +2,16 @@ import CoreGraphics
 import Foundation
 import SwiftUI
 
-private typealias Point = SIMD2<Float>
+private typealias Point = SIMD2<Double>
 private typealias RGBA = SIMD4<Float>
 
-private func mix(_ a: Point, _ b: Point, _ t: Float) -> Point { a + (b - a) * t }
+// The public mesh stores finite Float points, including offscreen ones.
+// Keep tessellation in Double so opposite finite extrema cannot overflow.
+// Use the convex combination rather than a+(b-a)*t, which can lose the
+// smaller endpoint to cancellation even at t == 1.
+private func mix(_ a: Point, _ b: Point, _ t: Double) -> Point { a * (1 - t) + b * t }
 
-private func curve(_ a: Point, _ b: Point, _ c: Point, _ d: Point, _ t: Float) -> Point {
+private func curve(_ a: Point, _ b: Point, _ c: Point, _ d: Point, _ t: Double) -> Point {
     let middle = mix(b, c, t)
     let left = mix(mix(a, b, t), middle, t)
     let right = mix(middle, mix(c, d, t), t)
@@ -40,16 +44,16 @@ private struct MeshRasterizer {
         // Use the same affine barycentric calculation for scanline clipping
         // and for inner sample acceptance. Double avoids avoidable Float
         // overflow/cancellation for narrow or partly offscreen triangles.
-        let origin = SIMD2(Double(a.point.x), Double(a.point.y))
-        let ab = SIMD2(Double(b.point.x), Double(b.point.y)) - origin
-        let ac = SIMD2(Double(c.point.x), Double(c.point.y)) - origin
+        let origin = a.point
+        let ab = b.point - origin
+        let ac = c.point - origin
         let determinant = cross(ab, ac)
         guard determinant.isFinite && abs(determinant) > 1e-10 else { return }
         let scale = Double(Self.side)
         let tolerance = 0.00001
-        func range(_ x: Float, _ y: Float, _ z: Float) -> Range<Int> {
-            let minimum = Double(min(x, y, z))
-            let maximum = Double(max(x, y, z))
+        func range(_ x: Double, _ y: Double, _ z: Double) -> Range<Int> {
+            let minimum = min(x, y, z)
+            let maximum = max(x, y, z)
             let start = min(1, max(0, minimum)) * scale
             let end = min(1, max(0, maximum)) * scale
             // Bound to the clipped box, retaining the existing subpixel
@@ -147,18 +151,31 @@ extension MeshGradient {
                 let c = a + width
                 let d = c + 1
 
-                func position(_ u: Float, _ v: Float) -> Point {
+                func position(_ u: Double, _ v: Double) -> Point {
                     switch locations {
                     case let .points(p):
-                        return mix(mix(p[a], p[b], u), mix(p[c], p[d], u), v)
+                        return mix(mix(Point(p[a]), Point(p[b]), u), mix(Point(p[c]), Point(p[d]), u), v)
                     case let .bezierPoints(p):
                         // Coons patch: blend the four cubic boundaries, then
                         // remove their duplicate bilinear corner contribution.
-                        let top = curve(p[a].position, p[a].trailingControlPoint, p[b].leadingControlPoint, p[b].position, u)
-                        let bottom = curve(p[c].position, p[c].trailingControlPoint, p[d].leadingControlPoint, p[d].position, u)
-                        let left = curve(p[a].position, p[a].bottomControlPoint, p[c].topControlPoint, p[c].position, v)
-                        let right = curve(p[b].position, p[b].bottomControlPoint, p[d].topControlPoint, p[d].position, v)
-                        let corners = mix(mix(p[a].position, p[b].position, u), mix(p[c].position, p[d].position, u), v)
+                        let pa = Point(p[a].position), pb = Point(p[b].position)
+                        let pc = Point(p[c].position), pd = Point(p[d].position)
+                        let top = curve(pa, Point(p[a].trailingControlPoint),
+                                        Point(p[b].leadingControlPoint), pb, u)
+                        let bottom = curve(pc, Point(p[c].trailingControlPoint),
+                                           Point(p[d].leadingControlPoint), pd, u)
+                        // On shared boundaries the Coons formula reduces to
+                        // one curve. Return it directly to avoid subtracting
+                        // two large corner terms to recover a smaller edge.
+                        if v == 0 { return top }
+                        if v == 1 { return bottom }
+                        let left = curve(pa, Point(p[a].bottomControlPoint),
+                                         Point(p[c].topControlPoint), pc, v)
+                        let right = curve(pb, Point(p[b].bottomControlPoint),
+                                          Point(p[d].topControlPoint), pd, v)
+                        if u == 0 { return left }
+                        if u == 1 { return right }
+                        let corners = mix(mix(pa, pb, u), mix(pc, pd, u), v)
                         return mix(top, bottom, v) + mix(left, right, u) - corners
                     }
                 }
@@ -176,7 +193,8 @@ extension MeshGradient {
                         let rgb = Color.Resolved(oklab: lab, opacity: color.w)
                         color = RGBA(rgb.red, rgb.green, rgb.blue, 1) * color.w
                     }
-                    return Vertex(point: position(u, v), color: color)
+                    let point = position(Double(x) / Double(steps), Double(y) / Double(steps))
+                    return Vertex(point: point, color: color)
                 }
 
                 var prior = (0...steps).map { vertex($0, 0) }
