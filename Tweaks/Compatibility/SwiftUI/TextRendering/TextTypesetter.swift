@@ -74,14 +74,22 @@ struct TextTypesetter: Equatable {
             if let result = CTLineCreateTruncatedLine(candidate, width, type, fittingToken) { return result }
             return fittingToken ?? CTLineCreateWithAttributedString(NSAttributedString(string: ""))
         }
-        let rest = source.attributedSubstring(from: NSRange(location: offset, length: source.length - offset))
-        let candidate = CTLineCreateWithAttributedString(rest)
-        if CTLineGetTypographicBounds(candidate, nil, nil, nil) > width {
-            return clippedLine(candidate)
-        }
-        // A hard line break can truncate even when the remaining glyphs fit.
         let range = CTLineGetStringRange(line)
-        let visible = source.attributedSubstring(from: NSRange(location: range.location, length: range.length))
+        var visible = source.attributedSubstring(from: NSRange(location: range.location, length: range.length))
+        if mode == .tail, let terminator = visible.string.last, terminator.isNewline {
+            // Never pull glyphs across a hard break for tail truncation.
+            // A fitting ellipsis goes before the terminator (including CRLF).
+            if fittingToken != nil {
+                let contentLength = visible.length - String(terminator).utf16.count
+                visible = visible.attributedSubstring(from: NSRange(location: 0, length: contentLength))
+            }
+        } else {
+            let rest = source.attributedSubstring(from: NSRange(location: offset, length: source.length - offset))
+            let candidate = CTLineCreateWithAttributedString(rest)
+            if CTLineGetTypographicBounds(candidate, nil, nil, nil) > width {
+                return clippedLine(candidate)
+            }
+        }
         if fittingToken == nil {
             let visibleLine = CTLineCreateWithAttributedString(visible)
             if CTLineGetTypographicBounds(visibleLine, nil, nil, nil) <= width { return visibleLine }

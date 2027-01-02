@@ -64,12 +64,16 @@ func hostTextBaseline(last: Bool) -> VerticalAlignment { last ? .last : .first }
 struct CTRun {}
 struct CTTypesetter { let source: NSAttributedString }
 
+private func isLineBreak(_ unit: UInt16) -> Bool {
+    unit == 0x0A || unit == 0x0D || unit == 0x2028 || unit == 0x2029
+}
+
 struct CTLine {
     let text: String
     let range: CFRange
     var width: Double {
         text.utf16.reduce(0) { total, unit in
-            total + (unit == 0x2026 ? 6 : unit == 0x0A ? 0 : 2)
+            total + (unit == 0x2026 ? 6 : isLineBreak(unit) ? 0 : 2)
         }
     }
 }
@@ -86,10 +90,13 @@ func CTTypesetterSuggestLineBreak(_ typesetter: CTTypesetter, _ offset: Int, _ w
     var extent = 0.0
     var end = offset
     while end < units.count {
-        if units[end] == 10 { return end + 1 - offset }
+        if isLineBreak(units[end]) {
+            let length = units[end] == 0x0D && end + 1 < units.count && units[end + 1] == 0x0A ? 2 : 1
+            return end + length - offset
+        }
         // Select at least one source character in the oversize test. This
         // controls the input to the provider after the line-break decision.
-        if end > offset && extent + 2 > width && units[end] != 10 { break }
+        if end > offset && extent + 2 > width { break }
         extent += 2
         end += 1
     }
@@ -122,7 +129,7 @@ func CTLineCreateTruncatedLine(_ line: CTLine, _ width: Double, _ type: CTLineTr
     let remainingWidth = width - (token?.width ?? 0)
     var selected = ""
     var available = remainingWidth
-    let glyphs = Array(line.text.filter { $0 != "\n" })
+    let glyphs = Array(line.text.filter { !$0.isNewline })
     for glyph in (type == .start ? Array(glyphs.reversed()) : glyphs) {
         let extent = glyph == "…" ? 6.0 : 2.0
         guard available >= extent else { break }
@@ -179,6 +186,30 @@ struct TextTruncationHostTests {
         let first = measure("a\nb", width: 5)
         checkFits(first, width: 5, "hard break fitting suffix")
         check(first.lines[0].line.text == "a\n", "preserve visible hard-break line")
+        // A longer *hidden* paragraph must not put its own glyphs on the
+        // previous line. Exercise both clipping without a token and a width
+        // at which the complete visible text and the ellipsis fit.
+        for (width, expected) in [(5.0, "a"), (10.0, "a…"), (12.0, "a…")] {
+            for hidden in ["b", String(repeating: "b", count: 40)] {
+                let result = measure("a\n" + hidden, width: width)
+                let rendered = result.lines.first?.line.text.filter { $0 != "\n" }
+                check(result.isTruncated && rendered == expected,
+                      "hard tail width \(width), hidden count \(hidden.count): \(rendered ?? "none")")
+            }
+        }
+        // A hard terminator is not rendered before the fitting marker. The
+        // retained astral glyph occupies two UTF-16 units, as does CRLF.
+        for separator in ["\n", "\r", "\r\n", "\u{2028}", "\u{2029}"] {
+            for hidden in ["b", String(repeating: "b", count: 40)] {
+                let result = measure("🐈" + separator + hidden, width: 14)
+                check(result.isTruncated && result.lines.first?.line.text == "🐈…",
+                      "hard tail keeps UTF-16 prefix, separator \(Array(separator.utf16)), hidden count \(hidden.count)")
+            }
+        }
+        let laterHardBreak = measure("xy\na\n" + String(repeating: "b", count: 40), width: 10, limit: 2)
+        check(laterHardBreak.lines.count == 2 && laterHardBreak.lines.last?.line.text.filter { $0 != "\n" } == "a…",
+              "second line stops at its own hard break")
+        check(laterHardBreak.lines.last?.runs.first?.characterIndexOffset == 3, "hard break retains absolute suffix offset")
         let wrapped = measure("ab\ncd\nefgh", width: 4, limit: 2)
         checkFits(wrapped, width: 4, "later truncation")
         check(wrapped.lines.count == 2, "visible prior line retained")
