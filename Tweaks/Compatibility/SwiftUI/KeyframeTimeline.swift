@@ -54,6 +54,89 @@ private struct LinearDisplacement<Vector: VectorArithmetic> {
     }
 }
 
+// Only cubic interpolation uses these factored forms. Keep the existing
+// linear curve and its velocity semantics independent.
+private func cubicVelocity<Vector: VectorArithmetic>(
+    _ displacement: LinearDisplacement<Vector>, numerator: Double,
+    duration: Double, scale: Double = 1
+) -> Vector {
+    let half = displacement.halfDelta
+    let vector = half ?? displacement.delta
+    let factor = numerator * (half == nil ? scale : 2 * scale)
+    guard factor != 0 else { return .zero }
+    let slope = factor / duration
+    if slope.isFinite && slope != 0 { return scaled(vector, by: slope) }
+    if slope.isInfinite {
+        // Divide by a larger duration, then restore the exponent after
+        // applying the multiplier. A tiny displacement can keep the
+        // actual derivative finite even if the scalar quotient overflows.
+        return scaled(scaled(vector, by: factor / (duration * 0x1p512)), by: 0x1p512)
+    }
+    // A quotient that rounded to zero can similarly be lifted into
+    // range before multiplying the vector. This path is used only for
+    // underflow, so the lifted scalar cannot exceed the finite range.
+    return scaled(scaled(vector, by: (factor * 0x1p1023) / duration), by: 0x1p-1023)
+}
+
+private func cubicFinite<Vector: VectorArithmetic>(_ value: Vector) -> Bool {
+    // Squared norms overflow even for valid finite vectors. Retest
+    // after scaling down before falling back to scaled accumulation.
+    value.magnitudeSquared.isFinite || scaled(value, by: 0x1p-600).magnitudeSquared.isFinite
+}
+
+private struct CubicDisplacement<Vector: VectorArithmetic> {
+    let displacement: LinearDisplacement<Vector>
+    let v0: Vector
+    let v1: Vector
+    let duration: Double
+
+    func value(at t: Double) -> Vector {
+        if t == 0 { return displacement.from }
+        if t == 1 { return displacement.to }
+        let u = 1 - t
+        let position: Vector
+        if t <= 0.5 {
+            position = displacement.value(at: t * t * (1 + 2 * u))
+        } else {
+            // The complement of smoothstep loses precision if formed
+            // as 1-smoothstep. Evaluate it directly from the nearer end.
+            let fraction = u * u * (1 + 2 * t)
+            if displacement.halfDelta == nil {
+                position = displacement.to - scaled(displacement.delta, by: fraction)
+            } else {
+                position = scaled(displacement.to, by: 1 - fraction)
+                    + scaled(displacement.from, by: fraction)
+            }
+        }
+
+        // Combine the signed tangent weights before multiplying by
+        // duration. Equal opposing terms can cancel without overflow.
+        let tangent = scaled(v0, by: u) - scaled(v1, by: t)
+        let factor = duration * (t * u)
+        let result = position + scaled(tangent, by: factor)
+        if cubicFinite(result) { return result }
+        // The tangent alone may be out of range while the sum with the
+        // position is finite. Halve the two contributions before adding.
+        return scaled(scaled(position, by: 0.5) + scaled(tangent, by: factor * 0.5), by: 2)
+    }
+
+    func velocity(at t: Double) -> Vector {
+        if t == 0 { return v0 }
+        if t == 1 { return v1 }
+        let u = 1 - t
+        let numerator = 6 * t * u
+        let incoming = u * (1 - 3 * t)
+        let outgoing = t * (3 * t - 2)
+        let position = cubicVelocity(displacement, numerator: numerator, duration: duration)
+        let tangent = scaled(v0, by: incoming) + scaled(v1, by: outgoing)
+        let result = position + tangent
+        if cubicFinite(result) { return result }
+        return scaled(
+            cubicVelocity(displacement, numerator: numerator, duration: duration, scale: 0.5)
+            + (scaled(v0, by: incoming * 0.5) + scaled(v1, by: outgoing * 0.5)), by: 2)
+    }
+}
+
 enum KeyframeInterpolation<Vector: VectorArithmetic> {
     case move
     case linear(UnitCurve)
@@ -86,7 +169,14 @@ public struct _ResolvedKeyframeTrackContent<Value: Animatable> {
         guard next.duration > 0 else { return .zero }
         switch next.interpolation {
         case .cubic(let explicit, _):
-            return explicit ?? scaled(next.target.animatableData - start, by: 1 / (current.duration + next.duration))
+            if let explicit { return explicit }
+            let displacement = LinearDisplacement(from: start, to: next.target.animatableData)
+            let duration = current.duration + next.duration
+            if duration.isFinite {
+                return cubicVelocity(displacement, numerator: 1, duration: duration)
+            }
+            return cubicVelocity(displacement, numerator: 0.5,
+                                 duration: current.duration * 0.5 + next.duration * 0.5)
         case .linear(let curve):
             let slope = curve.velocity(at: 0) / next.duration
             return LinearDisplacement(from: current.target.animatableData,
@@ -117,24 +207,14 @@ public struct _ResolvedKeyframeTrackContent<Value: Animatable> {
                     }
                     speed = sampleVelocity(duration)
                 case .cubic(let start, let end):
-                    let delta = frame.target.animatableData - from
                     let v0 = start ?? speed
                     let v1 = end ?? tangent(after: index, from: from)
                     // Cubic Hermite tangents are velocities in units per second.
-                    sample = { elapsed in
-                        let t = elapsed / duration
-                        let position = scaled(delta, by: t * t * (3 - 2 * t))
-                        let incoming = scaled(v0, by: duration * t * (1 - t) * (1 - t))
-                        let outgoing = scaled(v1, by: duration * t * t * (t - 1))
-                        return from + position + incoming + outgoing
-                    }
-                    sampleVelocity = { elapsed in
-                        let t = elapsed / duration
-                        let position = scaled(delta, by: 6 * t * (1 - t) / duration)
-                        let incoming = scaled(v0, by: 1 - 4 * t + 3 * t * t)
-                        let outgoing = scaled(v1, by: 3 * t * t - 2 * t)
-                        return position + incoming + outgoing
-                    }
+                    let cubic = CubicDisplacement(
+                        displacement: LinearDisplacement(from: from, to: frame.target.animatableData),
+                        v0: v0, v1: v1, duration: duration)
+                    sample = { cubic.value(at: $0 / duration) }
+                    sampleVelocity = { cubic.velocity(at: $0 / duration) }
                     speed = v1
                 case .spring(let spring, let start):
                     let delta = frame.target.animatableData - from
