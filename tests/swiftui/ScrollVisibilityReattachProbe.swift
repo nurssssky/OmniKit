@@ -31,6 +31,22 @@ struct ScrollVisibilityReattachProbe {
             return attachment.owner()
         }
 
+        // A visibility threshold compares the fraction of a view area, not
+        // the size of the coordinates themselves. Test scale invariance at
+        // finite sizes whose area products overflow/underflow Double.
+        for scale: CGFloat in [1, 1e200, 1e-200] {
+            let full = CGRect(x: 0, y: 0, width: scale, height: scale)
+            let half = CGRect(x: 0, y: 0, width: scale / 2, height: scale)
+            let quarter = CGRect(x: 0, y: 0, width: scale / 2, height: scale / 2)
+            let touches = CGRect(x: scale, y: 0, width: scale, height: scale)
+            check(full.isVisible(in: full, threshold: 1), "full visible scale \(scale)")
+            check(full.isVisible(in: half, threshold: 0.5), "half visible scale \(scale)")
+            check(!full.isVisible(in: half, threshold: 0.5.nextUp), "half below next threshold scale \(scale)")
+            check(full.isVisible(in: quarter, threshold: 0.25), "quarter visible scale \(scale)")
+            check(!full.isVisible(in: quarter, threshold: 0.25.nextUp), "quarter below next threshold scale \(scale)")
+            check(!full.isVisible(in: touches, threshold: 0), "touch excluded scale \(scale)")
+        }
+
         var sameVisible: [Bool] = []
         let a = fixture { sameVisible.append($0) }
         a.observe(on)

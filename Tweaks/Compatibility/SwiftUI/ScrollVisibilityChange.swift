@@ -4,7 +4,9 @@ extension CGRect {
     func isVisible(in viewport: CGRect, threshold: Double) -> Bool {
         let overlap = intersection(viewport)
         guard !isEmpty && !overlap.isEmpty else { return false }
-        let fraction = Double((overlap.width * overlap.height) / (width * height))
+        // Form dimensionless coverage ratios before multiplying. The
+        // raw area products can overflow or underflow at finite sizes.
+        let fraction = Double(overlap.width / width) * Double(overlap.height / height)
         return fraction >= threshold
     }
 }
