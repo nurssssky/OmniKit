@@ -1,0 +1,55 @@
+name: Owner native compile only
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/owner-native-compile.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    if: github.repository == 'nurssssky/OmniKit' && github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            xcode: '16.4'
+            build: '16F6'
+            sdk: '18.5'
+          - runner: macos-26
+            xcode: '26.5'
+            build: '17F42'
+            sdk: '26.5'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_${{ matrix.xcode }}.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Compile owner sources to relocatable arm64 objects
+        run: |
+          xcodebuild -version | tee "$RUNNER_TEMP/owner-xcode-version.txt"
+          grep -Fxq 'Xcode ${{ matrix.xcode }}' "$RUNNER_TEMP/owner-xcode-version.txt"
+          grep -Fxq 'Build version ${{ matrix.build }}' "$RUNNER_TEMP/owner-xcode-version.txt"
+          bash tools/research/owner-native-compile/compile.sh '${{ matrix.sdk }}' "$RUNNER_TEMP/owner-compile-report"
+      - name: Record own-object names and build metadata only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: owner-compile-report-${{ matrix.sdk }}
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/owner-compile-report/*.imports
+            ${{ runner.temp }}/owner-compile-report/*.defined
+            ${{ runner.temp }}/owner-compile-report/*.platform
+            ${{ runner.temp }}/owner-compile-report/summary.tsv
+            ${{ runner.temp }}/owner-compile-report/compiler.version
+            ${{ runner.temp }}/owner-compile-report/sdk.version
