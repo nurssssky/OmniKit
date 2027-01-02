@@ -33,7 +33,17 @@ public extension Text {
         @frozen
         public struct DrawingOptions: OptionSet {
             public let rawValue: UInt32
-            public init(rawValue: UInt32) { self.rawValue = rawValue }
+            public init(rawValue: UInt32) { self.init(_clientRawValue: rawValue) }
+
+            // The raw-value constructor is not a packaged export. The
+            // client-emitted option can construct this frozen value without
+            // introducing a new runtime dependency.
+            @_alwaysEmitIntoClient
+            @usableFromInline
+            init(_clientRawValue: UInt32) { self.rawValue = _clientRawValue }
+
+            @_alwaysEmitIntoClient
+            public static var disablesSubpixelQuantization: Self { Self(_clientRawValue: 1) }
         }
 
         public struct Line: RandomAccessCollection, Equatable {
@@ -142,6 +152,9 @@ public extension Text {
                 RunSlice(run: run, indices: bounds.clamped(to: indices))
             }
 
+            @_alwaysEmitIntoClient
+            public subscript<T: TextAttribute>(key: T.Type) -> T? { run[key] }
+
             // The public fields are mutable. Recheck the range before every
             // Core Text call and never pass a zero length (which means "all").
             var glyphRange: CFRange {
@@ -188,5 +201,24 @@ public extension Text {
         public static func reduce(value: inout [AnchoredLayout], nextValue: () -> [AnchoredLayout]) {
             value.append(contentsOf: nextValue())
         }
+    }
+}
+
+// Preserve the internal memberwise initializer used when measuring real
+// lines and runs, and supply the public zero/projection conveniences without
+// adding imports for new provider entry points.
+public extension Text.Layout.TypographicBounds {
+    @_alwaysEmitIntoClient
+    init() {
+        origin = .zero
+        width = 0
+        ascent = 0
+        descent = 0
+        leading = 0
+    }
+
+    @_alwaysEmitIntoClient
+    var rect: CGRect {
+        CGRect(x: origin.x, y: origin.y - ascent, width: width, height: ascent + descent)
     }
 }
