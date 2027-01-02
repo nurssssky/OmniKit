@@ -15,21 +15,21 @@ public struct PagingScrollTargetBehavior: ScrollTargetBehavior {
 
     private func pageOrigin(_ origin: CGFloat, size: CGFloat) -> CGFloat {
         guard origin.isFinite else { return origin }
-        let rounded = (origin / size).rounded() * size
-        if rounded.isFinite { return rounded }
-
-        // Even when the page quotient overflows, the remainder is finite.
-        // Recover the adjacent page origins without forming that quotient.
-        let remainder = origin.truncatingRemainder(dividingBy: size)
-        let towardZero = origin - remainder
-        let distance = abs(remainder)
-        if distance < size - distance { return towardZero }
-
-        // Retain the existing away-from-zero tie rule. If the nearest
-        // page itself is outside CGFloat's finite range, the other
-        // neighboring page is the closest finite candidate.
-        let awayFromZero = towardZero + (origin < 0 ? -size : size)
-        return awayFromZero.isFinite ? awayFromZero : towardZero
+        // Compare distances to the two grid neighbors directly. A rounded
+        // quotient can land on a false half-page tie even at ordinary sizes,
+        // or overflow altogether when the pages are very small.
+        let magnitude = abs(origin)
+        let distance = magnitude.truncatingRemainder(dividingBy: size)
+        let otherDistance = size - distance
+        var snapped = magnitude - distance
+        if distance >= otherDistance {
+            // At or beyond halfway, the remaining distance is exact (the
+            // operands differ by at most a factor of two). Add it to the
+            // original magnitude, retaining the lower page if it overflows.
+            let next = magnitude + otherDistance
+            if next.isFinite { snapped = next }
+        }
+        return origin.sign == .minus ? -snapped : snapped
     }
 
     public func properties(context: PropertiesContext) -> Properties {

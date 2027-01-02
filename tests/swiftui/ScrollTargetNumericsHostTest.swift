@@ -53,6 +53,15 @@ struct ScrollTargetNumericsHostTest {
             page(123, .nan, 123, "NaN viewport")
             page(123, 0, 123, "zero viewport")
             page(123, -1, 123, "negative viewport")
+            // One third of a 320-point layout rounds up in CGFloat. Its
+            // exact 1.5-page boundary is slightly beyond 160, although
+            // dividing 160 by the stored page size rounds to exactly 1.5.
+            // Compare distances to the two grid origins (not the quotient).
+            let third = CGFloat(320) / 3
+            page(160, third, third, "fractional viewport just before midpoint")
+            page(-160, third, -third, "negative fractional viewport before midpoint")
+            page(CGFloat(160).nextUp, third, 2 * third, "fractional viewport past midpoint")
+            page((-CGFloat(160)).nextDown, third, -2 * third, "negative fractional viewport past midpoint")
             // Keep the existing away-from-zero tie policy.
             for (input, expected): (CGFloat, CGFloat) in [(49, 0), (50, 100), (149, 100), (150, 200),
                                                            (-49, 0), (-50, -100), (-149, -100), (-150, -200)] {
