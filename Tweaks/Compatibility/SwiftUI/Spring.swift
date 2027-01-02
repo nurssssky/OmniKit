@@ -21,15 +21,23 @@ public struct Spring: Hashable, Sendable {
     public init(mass: Double = 1, stiffness: Double, damping: Double, allowOverDamping: Bool = false) {
         self.mass = max(mass, 1e-12)
         self.stiffness = max(stiffness, 1e-12)
-        let product = self.mass * self.stiffness
-        // Keep ordinary arithmetic unchanged, but split the roots
-        // when the product overflows before the result should.
-        let root = product.isNormal ? sqrt(product) : sqrt(self.mass) * sqrt(self.stiffness)
-        let critical = 2 * root
+        let critical = 2 * Self.geometricMean(self.mass, self.stiffness)
         self.damping = max(0, allowOverDamping ? damping : min(damping, critical))
     }
 
-    private var frequency: Double { sqrt(stiffness / mass) }
+    private static func geometricMean(_ lhs: Double, _ rhs: Double) -> Double {
+        let product = lhs * rhs
+        // Keep ordinary arithmetic unchanged, but split the roots
+        // when the product overflows before the result should.
+        return product.isNormal ? sqrt(product) : sqrt(lhs) * sqrt(rhs)
+    }
+
+    private var frequency: Double {
+        let squared = stiffness / mass
+        // Taking the square root first avoids losing precision or
+        // overflowing an intermediate ratio of finite coefficients.
+        return squared.isNormal ? sqrt(squared) : sqrt(stiffness) / sqrt(mass)
+    }
     private var decay: Double {
         let doubled = 2 * mass
         // When 2*mass is finite, keep the existing single division
@@ -40,7 +48,17 @@ public struct Spring: Hashable, Sendable {
 
     public var response: Double { 2 * .pi / frequency }
     public var duration: TimeInterval { response }
-    public var dampingRatio: Double { decay / frequency }
+    public var dampingRatio: Double {
+        let a = decay, w = frequency
+        if a.isNormal && w.isNormal { return a / w }
+
+        // decay can over/underflow even when the ratio is representable.
+        // Divide by critical damping directly in that case, avoiding a
+        // doubled denominator that itself cannot fit in Double.
+        let root = Self.geometricMean(mass, stiffness)
+        let critical = 2 * root
+        return critical.isFinite ? damping / critical : 0.5 * (damping / root)
+    }
     public var bounce: Double { dampingRatio <= 1 ? 1 - dampingRatio : 1 / dampingRatio - 1 }
 
     private func scaled<V: VectorArithmetic>(_ value: V, by factor: Double) -> V {
