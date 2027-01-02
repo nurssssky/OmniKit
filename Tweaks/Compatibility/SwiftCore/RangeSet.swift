@@ -198,25 +198,39 @@ public struct RangeSet<Bound: Comparable> {
 
         @usableFromInline
         internal func _indicesOfRange(_ range: Range<Bound>, includeAdjacent: Bool = true) -> Range<Int> {
-            var start = 0
-            while start < _storage.count {
-                let candidate = _storage[start]
-                if includeAdjacent ? candidate.upperBound < range.lowerBound : candidate.upperBound <= range.lowerBound {
-                    start += 1
+            let count = _storage.count
+            guard let last = _storage.last else { return 0..<0 }
+            // Ordered appends (or no-op removals past the tail) are common.
+            if includeAdjacent ? last.upperBound < range.lowerBound : last.upperBound <= range.lowerBound {
+                return count..<count
+            }
+
+            // Normalization orders both the lower and upper endpoints. Find
+            // the first range not strictly before the edit and the first one
+            // after it. Insertion coalesces touching ranges; removal does not.
+            var low = 0
+            var high = count
+            while low < high {
+                let mid = low + (high - low) / 2
+                let upper = _storage[mid].upperBound
+                if includeAdjacent ? upper < range.lowerBound : upper <= range.lowerBound {
+                    low = mid + 1
                 } else {
-                    break
+                    high = mid
                 }
             }
-            var end = start
-            while end < _storage.count {
-                let candidate = _storage[end]
-                if includeAdjacent ? candidate.lowerBound <= range.upperBound : candidate.lowerBound < range.upperBound {
-                    end += 1
+            let start = low
+            high = count
+            while low < high {
+                let mid = low + (high - low) / 2
+                let lower = _storage[mid].lowerBound
+                if includeAdjacent ? lower <= range.upperBound : lower < range.upperBound {
+                    low = mid + 1
                 } else {
-                    break
+                    high = mid
                 }
             }
-            return start..<end
+            return start..<low
         }
 
         @usableFromInline

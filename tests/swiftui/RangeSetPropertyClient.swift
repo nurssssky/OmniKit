@@ -238,5 +238,44 @@ struct RangeSetPropertyClient {
         construction("single-empty", [3..<3], [], limit: 4)
         construction("single", [3..<8], [3..<8], limit: 4)
         check(comparisonFailures.isEmpty, "initializer comparison budget: \(comparisonFailures)")
+
+        // Single-interval edits must locate both affected endpoints without
+        // walking the whole normalized list. Count bound comparisons only:
+        // inserting in the middle may still shift contiguous storage.
+        func edit(_ label: String, _ input: [Range<Int>], _ target: Range<Int>,
+                  insert: Bool, expected: [Range<Int>]) {
+            var set = OmniKitRangeSetTypes.RangeSet(input.map {
+                Counted(value: $0.lowerBound)..<Counted(value: $0.upperBound)
+            })
+            let range = Counted(value: target.lowerBound)..<Counted(value: target.upperBound)
+            Counted.comparisons = 0
+            if insert { set.insert(contentsOf: range) } else { set.remove(contentsOf: range) }
+            let count = Counted.comparisons
+            check(set.ranges.map { $0.lowerBound.value..<$0.upperBound.value } == expected, label)
+            print("RANGESET_EDIT_COMPARISONS \(label) count=\(count) limit=64")
+            if count > 64 { comparisonFailures.append("\(label): \(count) > 64") }
+        }
+        let middle = size / 2
+        let bridge = sorted[middle].upperBound..<sorted[middle + 1].lowerBound
+        let coalesced = sorted[middle].lowerBound..<sorted[middle + 1].upperBound
+        edit("insert-adjacent-bridge", sorted, bridge, insert: true,
+             expected: Array(sorted[..<middle]) + [coalesced] + Array(sorted[(middle + 2)...]))
+        edit("remove-touching-gap", sorted, bridge, insert: false, expected: sorted)
+        let cut = sorted[2].lowerBound..<sorted[size - 3].upperBound
+        edit("remove-many", sorted, cut, insert: false,
+             expected: Array(sorted.prefix(2)) + Array(sorted.suffix(2)))
+
+        // Repeated tail appends need no middle-array shifts. A prefix scan
+        // on every append would make this sequence quadratic in comparisons.
+        let appendInput = (0..<size).map { countRange(4 * $0) }
+        var appended = OmniKitRangeSetTypes.RangeSet<Counted>()
+        Counted.comparisons = 0
+        for range in appendInput { appended.insert(contentsOf: range) }
+        let appendCount = Counted.comparisons
+        check(appended.ranges.map { $0.lowerBound.value..<$0.upperBound.value } == sorted,
+              "sequential append bounds")
+        print("RANGESET_EDIT_COMPARISONS append-ordered count=\(appendCount) limit=\(8 * size)")
+        if appendCount > 8 * size { comparisonFailures.append("append-ordered: \(appendCount) > \(8 * size)") }
+        check(comparisonFailures.isEmpty, "single-interval edit comparison budget: \(comparisonFailures)")
     }
 }
