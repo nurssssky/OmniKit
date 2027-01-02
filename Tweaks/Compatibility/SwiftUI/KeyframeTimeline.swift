@@ -6,6 +6,54 @@ private func scaled<Vector: VectorArithmetic>(_ value: Vector, by factor: Double
     return result
 }
 
+// Compute the linear leg without letting the difference of two finite
+// endpoints overflow. A squared norm can overflow well before an actual
+// component does, so also try a rescaled norm before choosing the fallback.
+private struct LinearDisplacement<Vector: VectorArithmetic> {
+    let from: Vector
+    let to: Vector
+    let delta: Vector
+    let halfDelta: Vector?
+
+    init(from: Vector, to: Vector) {
+        self.from = from
+        self.to = to
+        let delta = to - from
+        self.delta = delta
+        if delta.magnitudeSquared.isFinite || scaled(delta, by: 0x1p-512).magnitudeSquared.isFinite {
+            halfDelta = nil
+        } else {
+            halfDelta = scaled(to, by: 0.5) - scaled(from, by: 0.5)
+        }
+    }
+
+    func value(at fraction: Double) -> Vector {
+        if fraction == 0 { return from }
+        if fraction == 1 { return to }
+        if fraction > 0 && fraction < 1 {
+            if halfDelta != nil {
+                // Both weighted endpoints fit even when their full
+                // difference does not.
+                return scaled(from, by: 1 - fraction) + scaled(to, by: fraction)
+            }
+            // Work from the nearer endpoint to avoid cancellation as
+            // an interpolation approaches a much smaller final value.
+            if fraction > 0.5 { return to - scaled(delta, by: 1 - fraction) }
+        }
+        return from + scaled(delta, by: fraction)
+    }
+
+    func velocity(slope: Double) -> Vector {
+        guard slope.isFinite, slope != 0 else { return .zero }
+        // A small slope can bring the actual velocity back into range.
+        // Leave the ordinary expression for factors >= 1 in magnitude.
+        if let halfDelta, abs(slope) < 1 {
+            return scaled(halfDelta, by: 2 * slope)
+        }
+        return scaled(delta, by: slope)
+    }
+}
+
 enum KeyframeInterpolation<Vector: VectorArithmetic> {
     case move
     case linear(UnitCurve)
@@ -41,7 +89,8 @@ public struct _ResolvedKeyframeTrackContent<Value: Animatable> {
             return explicit ?? scaled(next.target.animatableData - start, by: 1 / (current.duration + next.duration))
         case .linear(let curve):
             let slope = curve.velocity(at: 0) / next.duration
-            return slope.isFinite ? scaled(next.target.animatableData - current.target.animatableData, by: slope) : .zero
+            return LinearDisplacement(from: current.target.animatableData,
+                                      to: next.target.animatableData).velocity(slope: slope)
         case .spring(_, let explicit): return explicit ?? .zero
         case .move: return .zero
         }
@@ -54,7 +103,6 @@ public struct _ResolvedKeyframeTrackContent<Value: Animatable> {
         var time: TimeInterval = 0
         for (index, frame) in frames.enumerated() {
             let from = origin.animatableData
-            let delta = frame.target.animatableData - from
             let duration = frame.duration
             var nextOrigin = frame.target
             let sample: (TimeInterval) -> Vector
@@ -62,13 +110,14 @@ public struct _ResolvedKeyframeTrackContent<Value: Animatable> {
             if duration > 0 {
                 switch frame.interpolation {
                 case .linear(let curve):
-                    sample = { from + scaled(delta, by: curve.value(at: $0 / duration)) }
+                    let displacement = LinearDisplacement(from: from, to: frame.target.animatableData)
+                    sample = { displacement.value(at: curve.value(at: $0 / duration)) }
                     sampleVelocity = { elapsed in
-                        let slope = curve.velocity(at: elapsed / duration) / duration
-                        return slope.isFinite ? scaled(delta, by: slope) : .zero
+                        displacement.velocity(slope: curve.velocity(at: elapsed / duration) / duration)
                     }
                     speed = sampleVelocity(duration)
                 case .cubic(let start, let end):
+                    let delta = frame.target.animatableData - from
                     let v0 = start ?? speed
                     let v1 = end ?? tangent(after: index, from: from)
                     // Cubic Hermite tangents are velocities in units per second.
@@ -88,6 +137,7 @@ public struct _ResolvedKeyframeTrackContent<Value: Animatable> {
                     }
                     speed = v1
                 case .spring(let spring, let start):
+                    let delta = frame.target.animatableData - from
                     let velocity = start ?? speed
                     sample = { from + spring.value(target: delta, initialVelocity: velocity, time: $0) }
                     sampleVelocity = { spring.velocity(target: delta, initialVelocity: velocity, time: $0) }
