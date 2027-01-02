@@ -136,6 +136,11 @@ private struct RenderText<Renderer: TextRenderer>: ViewModifier, Animatable {
 @frozen
 public struct _TextRendererViewModifier<Renderer: TextRenderer>: ViewModifier {
     @usableFromInline var renderer: Renderer
+
+    @_alwaysEmitIntoClient
+    @usableFromInline
+    init(renderer: Renderer) { self.renderer = renderer }
+
     public typealias Body = Never
     private var bridge: RenderText<Renderer> { RenderText(renderer: renderer) }
 
@@ -149,5 +154,14 @@ public struct _TextRendererViewModifier<Renderer: TextRenderer>: ViewModifier {
         modifier: _GraphValue<Self>, inputs: _ViewListInputs, body: @escaping (_Graph, _ViewListInputs) -> _ViewListOutputs
     ) -> _ViewListOutputs {
         RenderText._makeViewList(modifier: modifier[\.bridge], inputs: inputs, body: body)
+    }
+}
+
+public extension View {
+    // Construct the existing frozen modifier in the client, just as the
+    // SDK convenience does. The provider supplies its graph witnesses.
+    @_alwaysEmitIntoClient
+    nonisolated func textRenderer<T: TextRenderer>(_ renderer: T) -> some View {
+        modifier(_TextRendererViewModifier(renderer: renderer))
     }
 }
