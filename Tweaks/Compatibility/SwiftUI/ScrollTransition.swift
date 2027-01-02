@@ -61,7 +61,13 @@ public struct ScrollTransitionConfiguration {
         }
 
         fileprivate func distance(itemSize: Double, viewportSize: Double) -> Double {
-            min((viewportSize + itemSize) / 2, max(0, itemSize * item + viewportSize * viewport + points))
+            let sum = viewportSize + itemSize
+            // The midpoint of two finite sizes is still finite even when
+            // summing their full values overflows. Keep the sum-first path
+            // for representable sums, including subnormal dimensions.
+            let midpoint = sum.isInfinite && viewportSize.isFinite && itemSize.isFinite
+                ? viewportSize / 2 + itemSize / 2 : sum / 2
+            return min(midpoint, max(0, itemSize * item + viewportSize * viewport + points))
         }
     }
 

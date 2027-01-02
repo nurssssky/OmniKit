@@ -86,6 +86,32 @@ struct ScrollTransitionCurveHostTests {
         check(weight(linear.threshold(ordinary), 30, item: 120, viewport: 120), 0.5,
               "interpolation adapts to viewport and item resize")
 
+        // The existing cap is the midpoint of the item and viewport
+        // lengths. An overflowing pre-division sum must not erase the cap.
+        check(weight(linear, 6e307, item: 1.6e308, viewport: 8e307), 0.5,
+              "halfway to finite midpoint after size-sum overflow")
+        check(weight(linear, 1.2e308, item: 1.6e308, viewport: 8e307), 0,
+              "finite midpoint cap after size-sum overflow")
+        check(weight(linear, 1.4e308, item: 1.6e308, viewport: 8e307), 0,
+              "past finite midpoint cap after size-sum overflow")
+        // A finite positive inset can make the unclamped distance overflow
+        // too. The midpoint still has to cap both transition modes.
+        for (item, viewport) in [(1.6e308, 8e307), (8e307, 1.6e308), (1.6e308, 1.6e308)] {
+            let midpoint = item / 2 + viewport / 2
+            let threshold = Configuration.Threshold.centered.inset(by: 1.6e308)
+            check(weight(linear.threshold(threshold), midpoint / 2, item: item, viewport: viewport),
+                  0.5, "inset midpoint halfway")
+            check(weight(linear.threshold(threshold), midpoint, item: item, viewport: viewport),
+                  0, "inset midpoint boundary")
+            check(weight(Configuration.animated.threshold(threshold), midpoint,
+                         item: item, viewport: viewport), 0, "animated inset midpoint boundary")
+        }
+        // Preserve the sum-then-halve behavior where it is representable;
+        // dividing both subnormal operands first rounds one of them to zero.
+        let tiny = Double.leastNonzeroMagnitude
+        check(weight(linear, tiny, item: 2 * tiny, viewport: tiny), 0.5, "subnormal midpoint")
+        check(weight(linear, 2 * tiny, item: 2 * tiny, viewport: tiny), 0, "subnormal midpoint boundary")
+
         guard failures == 0 else {
             print("SCROLL_TRANSITION_CURVE_HOST_FAIL failures=\(failures)/\(assertions)")
             exit(1)
