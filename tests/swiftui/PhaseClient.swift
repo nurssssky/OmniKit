@@ -101,7 +101,8 @@ extension SwiftUIClient {
         disabled.addAnimationCompletion { record("disabled") }
         var absent = Transaction()
         absent.addAnimationCompletion { record("nil") }
-        var repeated = Transaction(animation: .linear(duration: 0.04).repeatCount(2, autoreverses: true))
+        // Repeat count 2 includes one forward and one reverse leg (0.06s).
+        var repeated = Transaction(animation: .linear(duration: 0.03).repeatCount(2, autoreverses: true))
         repeated.addAnimationCompletion(criteria: .removed) { record("repeated") }
         var endless = Transaction(animation: .linear(duration: 0.01).repeatForever())
         endless.addAnimationCompletion { record("infinite") }
@@ -110,9 +111,9 @@ extension SwiftUIClient {
         spring.addAnimationCompletion(criteria: .removed) { record("removed") }
         precondition(result == 29 && events.isEmpty)
         runFrames { events.count >= 6 }
-        precondition(events == ["disabled", "nil", "curve", "logical", "repeated", "removed"],
+        precondition(events == ["disabled", "nil", "repeated", "curve", "logical", "removed"],
                      "completion order=\(events) delays=\(delays)")
-        precondition(delays["curve"]! >= 0.085 && delays["repeated"]! >= 0.15)
+        precondition(delays["curve"]! >= 0.085 && delays["repeated"]! >= 0.055)
         precondition(delays["logical"]! >= 0.095 && delays["removed"]! >= 0.25)
         runFrames(for: 0.07)
         precondition(events.count == 6)

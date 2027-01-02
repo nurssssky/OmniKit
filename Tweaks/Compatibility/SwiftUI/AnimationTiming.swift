@@ -16,9 +16,11 @@ extension Animation {
             let time = duration(of: nested, criteria: criteria, depth: depth + 1)
             if let delay = mirror.descendant("delay") as? Double { return max(0, time + delay) }
             if let speed = mirror.descendant("speed") as? Double { return speed > 0 ? time / speed : .infinity }
-            if let reverse = mirror.descendant("autoreverses") as? Bool {
+            if mirror.descendant("autoreverses") is Bool {
                 guard let count = mirror.descendant("repeatCount", 0) as? Int else { return .infinity }
-                return time * Double(max(0, count)) * (reverse ? 2 : 1)
+                // SwiftUI's repeatCount counts individual traversals,
+                // including a traversal in the opposite direction.
+                return time * Double(max(0, count))
             }
             return time
         }

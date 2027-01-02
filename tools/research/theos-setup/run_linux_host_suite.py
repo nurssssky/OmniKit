@@ -20,7 +20,7 @@ SUITES = {
     ),
     "swiftcore": ("string-validation",),
     "swiftui": (
-        "animation-math", "color-mix", "container-margins-safearea", "default-scroll-anchor-role",
+        "animation-math", "animation-timing", "color-mix", "container-margins-safearea", "default-scroll-anchor-role",
         "keypress-characters", "keypress-sequence-batches", "keypress-sequence",
         "mesh-projection", "mesh-rasterizer", "navigation-item-binding", "phase-playback",
         "presentation-layout", "presentation-proposal", "presentation-size-ownership", "scroll-initial-delivery",
