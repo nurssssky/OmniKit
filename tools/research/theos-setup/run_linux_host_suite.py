@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[3]
 # Explicit allowlist, not a filename glob: some other "*host*" scripts cross-link
 # iOS code or use an SDK. Audit command, target and inputs before adding a suite.
 SUITES = {
+    "concurrency": ("discarding-lifecycle",),
     "foundation": (
         "anchored-date", "discrete-neighbor", "json-configuration", "url-empty-scheme", "url-ports", "url-port-semantics",
     ),

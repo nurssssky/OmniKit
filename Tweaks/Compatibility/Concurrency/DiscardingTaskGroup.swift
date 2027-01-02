@@ -74,7 +74,9 @@ public func omniWithThrowingDiscardingTaskGroup<GroupResult>(
         var discarding = OmniThrowingDiscardingTaskGroup<any Error>(_group: raw)
         do {
             let result = try await body(&discarding)
-            try await group.waitForAll(isolation: isolation)
+            // waitForAll delays the first error until all children finish.
+            // A discarding group should cancel siblings at the first failure.
+            while let _ = try await group.next(isolation: isolation) {}
             return result
         } catch {
             discarding.cancelAll()

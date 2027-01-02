@@ -23,7 +23,10 @@ class LinuxHostSuiteTests(unittest.TestCase):
         self.assertIn("swiftui/textselection", names)
         self.assertIn("foundation/url-ports", names)
         self.assertIn("swiftcore/string-validation", names)
-        self.assertTrue(all(name.startswith(("swiftui/", "foundation/", "swiftcore/")) for name in names))
+        extra_reviewed = {"uikit/trait-cancellation-linux", "concurrency/discarding-lifecycle"}
+        self.assertTrue(extra_reviewed.issubset(names))
+        self.assertTrue(all(name.startswith(("swiftui/", "foundation/", "swiftcore/"))
+                            or name in extra_reviewed for name in names))
         root = RUNNER.resolve().parents[3]
         for name in names:
             area, test = name.split("/")
