@@ -104,7 +104,23 @@ public struct ScrollPosition: Equatable, Sendable {
     public static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.idType == rhs.idType && lhs.edge == rhs.edge && lhs.anchor == rhs.anchor &&
         lhs.isPositionedByUser == rhs.isPositionedByUser && lhs.x == rhs.x && lhs.y == rhs.y &&
-        lhs.viewID.map { AnyHashable($0) } == rhs.viewID.map { AnyHashable($0) }
+        equalIDs(lhs.viewID, rhs.viewID)
+    }
+
+    private static func equalIDs(_ lhs: (any Hashable & Sendable)?,
+                                 _ rhs: (any Hashable & Sendable)?) -> Bool {
+        switch (lhs, rhs) {
+        case (nil, nil):
+            return true
+        case let (lhs?, rhs?):
+            // AnyHashable merges equal numeric values of different types.
+            // Unlike that erasure, viewID and viewID(type:) expose the actual
+            // ID type, so a change of type is a new position request.
+            return ObjectIdentifier(type(of: lhs)) == ObjectIdentifier(type(of: rhs))
+                && AnyHashable(lhs) == AnyHashable(rhs)
+        default:
+            return false
+        }
     }
 
     @MainActor

@@ -136,6 +136,22 @@ struct ScrollPositionEdgePersistenceTest {
         owner.observe(scroll)
         offset(scroll, CGPoint(x: 70, y: 230), "explicit user-position state not overridden")
 
+        // The tracked type is unchanged while the concrete request ID type
+        // changes. An AnyHashable-only value comparison must not suppress the
+        // second proxy request, because both concrete IDs are observable.
+        var typedRequest = ScrollPosition()
+        let (typedOwner, typedProxy) = fixture(Binding(get: { typedRequest }, set: { typedRequest = $0 }))
+        let typedScroll = UIScrollView()
+        typedScroll.contentSize = CGSize(width: 350, height: 300)
+        typedRequest.scrollTo(id: Int(17), anchor: .center)
+        typedOwner.observe(typedScroll)
+        typedRequest.scrollTo(id: UInt(17), anchor: .center)
+        typedOwner.observe(typedScroll)
+        check(typedProxy.requests.count == 2, "concrete ID type changed but proxy request was suppressed")
+        let requestsAfterTypeChange = typedProxy.requests.count
+        typedOwner.observe(typedScroll)
+        check(typedProxy.requests.count == requestsAfterTypeChange, "identical ID type/value repeated proxy request")
+
         if failed.isEmpty {
             print("SCROLL_POSITION_EDGE_PERSISTENCE_PASS assertions=\(assertions) bottom=content,viewport,inset trailing=rtl point=id=one_shot user=protected empty=redelivered")
         } else {

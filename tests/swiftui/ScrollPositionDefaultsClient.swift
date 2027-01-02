@@ -51,6 +51,47 @@ struct ScrollPositionDefaultsClient {
         check(copy.viewID(type: String.self) == "row" && copy.point == nil,
               "programmatic ID after using no default tracked type")
 
+        // The tracked type stays Never even when scrollTo(id:) is called
+        // with different concrete ID types. AnyHashable canonicalizes equal
+        // numeric values across types, but this position exposes the original
+        // existential and typed lookup, so those positions are distinguishable.
+        var signed = ScrollPosition()
+        var unsigned = ScrollPosition()
+        signed.scrollTo(id: Int(17), anchor: .center)
+        unsigned.scrollTo(id: UInt(17), anchor: .center)
+        check(signed.viewID(type: Int.self) == 17 && signed.viewID(type: UInt.self) == nil,
+              "signed ID must retain concrete type")
+        check(unsigned.viewID(type: UInt.self) == 17 && unsigned.viewID(type: Int.self) == nil,
+              "unsigned ID must retain concrete type")
+        check(signed != unsigned && unsigned != signed,
+              "different observable ID types considered equal")
+        check(signed == signed && signed != ScrollPosition(),
+              "same value and absent ID controls")
+        var same = ScrollPosition()
+        same.scrollTo(id: Int(17), anchor: .center)
+        check(signed == same && same == signed, "equal concrete IDs considered unequal")
+        same.scrollTo(id: Int(18), anchor: .center)
+        check(signed != same && same != signed, "different concrete values considered equal")
+        same.scrollTo(id: Int(17), anchor: .top)
+        check(signed != same && same != signed, "different anchors considered equal")
+
+        // Further concrete numeric types whose equal values AnyHashable
+        // intentionally canonicalizes. The accessor still exposes each type.
+        var narrow = ScrollPosition(idType: Int.self)
+        var wide = narrow
+        narrow.scrollTo(id: Int8(17))
+        wide.scrollTo(id: Int16(17))
+        check(narrow.viewID(type: Int8.self) == 17 && wide.viewID(type: Int16.self) == 17
+              && narrow.viewID(type: Int16.self) == nil && wide.viewID(type: Int8.self) == nil,
+              "small integer ID type lost")
+        check(narrow != wide && wide != narrow, "integer widths considered equal")
+        narrow.scrollTo(id: Float(17))
+        wide.scrollTo(id: Double(17))
+        check(narrow.viewID(type: Float.self) == 17 && wide.viewID(type: Double.self) == 17
+              && narrow.viewID(type: Double.self) == nil && wide.viewID(type: Float.self) == nil,
+              "floating ID type lost")
+        check(narrow != wide && wide != narrow, "floating widths considered equal")
+
         if failed.isEmpty {
             print("SCROLL_POSITION_DEFAULTS_PASS initializers=6 assertions=\(assertions)")
         } else {
