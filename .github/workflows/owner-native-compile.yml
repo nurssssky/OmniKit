@@ -52,6 +52,7 @@ jobs:
             ${{ runner.temp }}/owner-compile-report/*.imports
             ${{ runner.temp }}/owner-compile-report/*.defined
             ${{ runner.temp }}/owner-compile-report/*.platform
+            ${{ runner.temp }}/owner-compile-report/OwnerRangeSetProvider.references.tsv
             ${{ runner.temp }}/owner-compile-report/summary.tsv
             ${{ runner.temp }}/owner-compile-report/compiler.version
             ${{ runner.temp }}/owner-compile-report/sdk.version

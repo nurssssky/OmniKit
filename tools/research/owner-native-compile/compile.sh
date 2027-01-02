@@ -23,6 +23,64 @@ printf 'name\tminos\tstatus\n' > "$out/summary.tsv"
 printf 'struct SwiftUIClient {}\n' > "$work/OwnerClientNamespace.swift"
 failures=0
 common=(-sdk "$sdk" -swift-version 5 -module-cache-path "$work/cache")
+report_rangeset_references() {
+    # Darwin nm distinguishes undefined weak external and external symbols.
+    # See swiftlang/llvm-project llvm/tools/llvm-nm/llvm-nm.cpp, darwinPrintSymbol().
+    # This is an object-level classification, not a linked or runtime guarantee.
+    # Cross-check the separate complete plain-name inventory before saying absent.
+    # Only the two allowlisted symbol names and their status leave this function.
+    python3 - "$1" "$out/OwnerRangeSetProvider.imports" > "$out/OwnerRangeSetProvider.references.tsv" <<'PY'
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+symbols = (
+    "_swift_coroFrameAlloc",
+    "_swift_getTypeByMangledNameInContextInMetadataState",
+)
+line_pattern = re.compile(
+    r"\s*\(undefined(?: \[lazy bound\])?\) "
+    r"(?:\[referenced dynamically\] )?"
+    r"(weak external|external) "
+    r"(?:\[no dead strip\] )?"
+    r"(\S+)\s*"
+)
+try:
+    imports = set(Path(sys.argv[2]).read_text(encoding="utf-8").splitlines())
+    details = subprocess.run(
+        ["xcrun", "nm", "-m", "-u", sys.argv[1]],
+        capture_output=True, check=True, encoding="utf-8",
+    )
+    if details.stderr.strip():
+        raise ValueError("unexpected nm diagnostic")
+    seen = set()
+    states = {}
+    for line in details.stdout.splitlines():
+        if not line.strip():
+            continue
+        match = line_pattern.fullmatch(line)
+        if not match:
+            raise ValueError("unrecognized undefined symbol record")
+        binding, symbol = match.groups()
+        seen.add(symbol)
+        if symbol in symbols:
+            if symbol in states:
+                raise ValueError("duplicate requested symbol record")
+            states[symbol] = "weak" if binding == "weak external" else "strong"
+    if seen != imports:
+        raise ValueError("inconsistent name inventory")
+    states = {symbol: states.get(symbol, "absent") for symbol in symbols}
+except (OSError, ValueError, subprocess.CalledProcessError):
+    states = dict.fromkeys(symbols, "unknown")
+
+print("symbol\tbinding")
+for symbol in symbols:
+    print(f"{symbol}\t{states[symbol]}")
+if "unknown" in states.values():
+    raise SystemExit("RangeSet undefined reference classification unavailable")
+PY
+}
 compile_object() {
     local name=$1 minimum=$2
     shift 2
@@ -43,7 +101,8 @@ PY
                     $1=="sdk" && $2==sdk {version=1}
                     END {exit !(platform && target && version)}' "$out/$name.platform" &&
                 xcrun nm -uj "$object" | sort -u > "$out/$name.imports" &&
-                xcrun nm -gjU "$object" | sort -u > "$out/$name.defined"; then
+                xcrun nm -gjU "$object" | sort -u > "$out/$name.defined" &&
+                { [[ "$name" != OwnerRangeSetProvider ]] || report_rangeset_references "$object"; }; then
                 printf '%s\t%s\tPASS\n' "$name" "$minimum" | tee -a "$out/summary.tsv"
                 return 0
             fi
