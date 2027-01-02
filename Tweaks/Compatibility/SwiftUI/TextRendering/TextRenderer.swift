@@ -11,6 +11,20 @@ public protocol TextRenderer: Animatable {
     var displayPadding: EdgeInsets { get }
 }
 
+public extension TextRenderer {
+    // Match the source defaults without requiring new provider exports.
+    // These bodies can be emitted into SDK-style conforming clients.
+    @_alwaysEmitIntoClient
+    func sizeThatFits(proposal: ProposedViewSize, text: TextProxy) -> CGSize {
+        text.sizeThatFits(proposal)
+    }
+
+    @_alwaysEmitIntoClient
+    var displayPadding: EdgeInsets {
+        EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0)
+    }
+}
+
 public struct TextProxy {
     fileprivate final class Measurement {
         var subview: LayoutSubview?
