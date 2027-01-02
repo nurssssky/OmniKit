@@ -6,6 +6,10 @@ import MeshAPIProvider
 // native documentation exposes; no declaration is synthesized in the fixture.
 @main
 enum MeshAPIHostClient {
+    // A client cannot rely on nonfrozen library enums' implicit
+    // Sendable synthesis. Require the documented checked conformance.
+    static func transferable<T: Sendable>(_ value: T) -> T { value }
+
     static func main() {
         var count = 0
         var failed: [String] = []
@@ -27,6 +31,10 @@ enum MeshAPIHostClient {
         copy.topControlPoint = .zero
         check(copy != control && control.topControlPoint == [0.5,-0.6], "independent vertex")
         let controls = [control, copy, control, copy]
+        let inferredPoints = transferable(MeshGradient.Locations.points(points))
+        let explicitPoints = transferable(MeshGradient.Locations.bezierPoints(controls))
+        check(inferredPoints == .points(points), "transferable implicit locations")
+        check(explicitPoints == .bezierPoints(controls), "transferable explicit locations")
         let colors: [Color] = [.red,.green,.blue,.white]
         let resolved = [0, 0.25, 0.5, 1].map { Color.Resolved(red: $0) }
         let defaults: [(MeshGradient, MeshGradient)] = [

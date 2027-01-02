@@ -44,6 +44,7 @@ build -parse-as-library -enable-library-evolution -module-name SwiftUI -emit-lib
 build -parse-as-library -enable-library-evolution -module-name MeshAPIProvider -emit-library -emit-module \
     -emit-module-path "$work/MeshAPIProvider.swiftmodule" -I "$work" -L "$work" -lSwiftUI \
     -Xlinker -rpath -Xlinker "$work" "$work/MeshGradient.swift" -o "$work/libMeshAPIProvider.so"
-build -parse-as-library -I "$work" -L "$work" -lMeshAPIProvider -lSwiftUI \
+build -parse-as-library -strict-concurrency=complete -warnings-as-errors \
+    -I "$work" -L "$work" -lMeshAPIProvider -lSwiftUI \
     -Xlinker -rpath -Xlinker "$work" "$here/MeshAPIHostClient.swift" -o "$work/client"
 "$work/client"

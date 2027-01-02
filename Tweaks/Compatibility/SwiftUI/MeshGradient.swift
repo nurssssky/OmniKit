@@ -1,7 +1,7 @@
 import SwiftUI
 
 public struct MeshGradient: ShapeStyle, Equatable, View {
-    public enum Locations: Equatable {
+    public enum Locations: Equatable, Sendable {
         case points([SIMD2<Float>])
         case bezierPoints([BezierPoint])
     }
