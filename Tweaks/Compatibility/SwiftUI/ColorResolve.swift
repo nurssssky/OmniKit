@@ -32,10 +32,14 @@ public extension Color {
             case .displayP3:
                 // Display P3 and sRGB share a transfer curve and white point.
                 // Convert linear primaries, retaining out-of-gamut components.
-                let r = linearComponent(red), g = linearComponent(green), b = linearComponent(blue)
-                linearRed = 1.2249402 * r - 0.2249402 * g
-                linearGreen = -0.042057 * r + 1.042057 * g
-                linearBlue = -0.0196376 * r - 0.078636 * g + 1.0982736 * b
+                // Accumulate in Double before rounding each result. A
+                // finite extended-range channel can overflow a Float matrix
+                // term even when cancellation keeps the result representable.
+                let r = Double(linearComponent(red)), g = Double(linearComponent(green))
+                let b = Double(linearComponent(blue))
+                linearRed = Float(1.2249402 * r - 0.2249402 * g)
+                linearGreen = Float(-0.042057 * r + 1.042057 * g)
+                linearBlue = Float(-0.0196376 * r - 0.078636 * g + 1.0982736 * b)
             default:
                 linearRed = linearComponent(red)
                 linearGreen = linearComponent(green)
