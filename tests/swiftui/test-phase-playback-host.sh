@@ -20,3 +20,9 @@ for name in PhasePlaybackLifecycleTest PhasePlaybackReentrancyProbe PhasePlaybac
         "$source_dir/PhasePlayback.swift" "$here/$name.swift" -o "$work/$name"
     "$work/$name"
 done
+
+# PhaseAnimator and KeyframeAnimator share this erased Equatable trigger.
+"$compiler" -module-cache-path "$work/cache" -O -parse-as-library \
+    "$source_dir/AnimationTrigger.swift" "$here/AnimationTriggerEqualityHostTests.swift" \
+    -o "$work/AnimationTriggerEqualityHostTests"
+"$work/AnimationTriggerEqualityHostTests"
